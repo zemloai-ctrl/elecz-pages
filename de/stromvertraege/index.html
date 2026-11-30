@@ -86,7 +86,7 @@ a:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
 <header class="intro">
 <p class="hero-eyebrow">ELECZ · STROMVERTRÄGE · DEUTSCHLAND</p>
 <h1>Stromverträge in Deutschland. <br><span class="hl">Verständlich erklärt.</span></h1>
-<p>Grundversorgung, Festpreis oder dynamischer Tarif? Hier finden Sie eine unabhängige Übersicht der Vertragsarten und den aktuellen Börsenstrompreis. Kostenlos, ohne Registrierung und ohne Erfassung Ihrer Daten.</p>
+<p>Grundversorgung, Festpreis oder dynamischer Tarif? Hier finden Sie eine unabhängige Übersicht der Vertragsarten und den aktuellen Börsenstrompreis. Kostenlos und ohne Registrierung. Sie müssen keine persönlichen Daten angeben.</p>
 </header>
 
 <section class="section" aria-labelledby="price-heading">
@@ -94,6 +94,7 @@ a:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
 <div class="price-box">
 <p class="price-label">Day-Ahead-Großhandelspreis · Gebotszone Deutschland</p>
 <p id="de-price" class="live-price" aria-live="polite"><span class="dot"></span>Wird geladen …</p>
+<p id="de-price-time" class="price-note"></p>
 <p class="price-note"><strong>Das ist nicht Ihr Strompreis.</strong> Der Großhandelspreis ist nur ein Teil des Endkundenpreises. Hinzu kommen Netzentgelte, Steuern, Abgaben, Umlagen und die Marge des Lieferanten. Relevant ist der Börsenpreis vor allem für dynamische Stromtarife.</p>
 </div>
 <p>Die Ampelfarbe zeigt, ob die aktuelle Stunde im Vergleich zum heutigen Tagesverlauf günstig, durchschnittlich oder teuer ist. Datenquelle: ENTSO-E Transparenzplattform, verarbeitet von Elecz.</p>
@@ -136,7 +137,7 @@ a:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
 <div class="faq-item"><h3>Vergleicht Elecz deutsche Stromtarife?</h3><p>Noch nicht. Elecz arbeitet an einem eigenen, unabhängigen Tarifvergleich für Deutschland. Bis dahin bietet diese Seite den aktuellen Börsenstrompreis und eine neutrale Erklärung der Vertragsarten.</p></div>
 </section>
 </main>
-<footer><p>⚡ <a href="/de/">Elecz.com</a> · Betreiber: SKA Trading Oy, Kokkola, Finnland · <a href="/terms/">Nutzungsbedingungen</a> · <a href="/privacy/">Datenschutz</a> · <a href="/how-we-compare/">Vergleichsgrundsätze</a> · <a href="/contact/">Kontakt</a></p></footer>
+<footer><p>⚡ <a href="/de/">Elecz.com</a> · Betreiber: Sakari Korkia-Aho, Kokkola, Finnland · <a href="/terms/">Nutzungsbedingungen</a> · <a href="/privacy/">Datenschutz</a> · <a href="/how-we-compare/">Vergleichsgrundsätze</a> · <a href="/contact/">Kontakt</a></p></footer>
 <script>
 (async function () {
   const el = document.getElementById("de-price");
@@ -148,16 +149,23 @@ a:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
     ]);
     if (!spotRes.ok) throw new Error("spot");
     const spot = await spotRes.json();
-    if (!Number.isFinite(Number(spot.price))) throw new Error("price");
+    const value = typeof spot.price === "number" ? spot.price : NaN;
+    const units = { "c/kWh": "ct/kWh", "ct/kWh": "ct/kWh" };
+    const unit = units[spot.unit];
+    const time = Date.parse(spot.timestamp);
+    // Show only a current EUR price with a known unit; never guess.
+    if (spot.zone !== "DE" || spot.currency !== "EUR" || !Number.isFinite(value) || !unit ||
+        !Number.isFinite(time) || Date.now() - time > 3 * 3600 * 1000 || spot.price_type) throw new Error("price");
     let signal = null;
     if (hoursRes.ok) {
       const hours = await hoursRes.json();
       if (hours && hours.available !== false) signal = hours.current_hour_signal || null;
     }
-    const price = Number(spot.price).toLocaleString("de-DE", { maximumFractionDigits: 2 });
-    const unit = String(spot.unit || "ct/kWh").replace(/[<>&]/g, "");
+    const price = value.toLocaleString("de-DE", { maximumFractionDigits: 2 });
+    const stand = new Date(time).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
     el.className = "live-price" + (labels[signal] ? " " + signal : "");
     el.innerHTML = '<span class="dot"></span>' + price + " " + unit + (labels[signal] ? " · " + labels[signal] : "");
+    document.getElementById("de-price-time").textContent = "Stand: " + stand + " Uhr (MEZ)";
   } catch (e) {
     el.className = "live-price";
     el.innerHTML = '<span class="dot"></span>Preis derzeit nicht verfügbar';
