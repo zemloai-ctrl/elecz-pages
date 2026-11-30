@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stromverträge in Deutschland verstehen: Tarifarten &amp; Börsenstrompreis | Elecz</title>
+<meta name="description" content="Grundversorgung, Festpreis oder dynamischer Stromtarif? Unabhängige Erklärung der Stromvertragsarten in Deutschland mit aktuellem Börsenstrompreis (Großhandel). Kostenlos, ohne Registrierung.">
+<meta property="og:title" content="Stromverträge in Deutschland verstehen | Elecz">
+<meta property="og:description" content="Tarifarten, Wechsel und aktueller Börsenstrompreis – unabhängig erklärt von Elecz.">
+<meta property="og:url" content="https://elecz.com/de/stromvertraege/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Elecz">
+<meta property="og:locale" content="de_DE">
+<meta property="og:image" content="https://elecz.com/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://elecz.com/de/stromvertraege/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/assets/fonts/83ecff577c02.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "inLanguage": "de",
+  "mainEntity": [
+    {"@type": "Question", "name": "Ist der Börsenstrompreis mein Strompreis?",
+     "acceptedAnswer": {"@type": "Answer", "text": "Nein. Der Börsenstrompreis ist ein Großhandelspreis am Day-Ahead-Markt. Ihr Endkundenpreis enthält zusätzlich Netzentgelte, Steuern, Abgaben, Umlagen und die Marge des Lieferanten und liegt deshalb deutlich höher."}},
+    {"@type": "Question", "name": "Was ist die Grundversorgung?",
+     "acceptedAnswer": {"@type": "Answer", "text": "Die Grundversorgung ist der Standardtarif des Grundversorgers in Ihrem Netzgebiet. Wer keinen eigenen Vertrag abschließt, wird automatisch grundversorgt. Sie ist oft teurer als Sonderverträge, kann aber mit einer Frist von zwei Wochen gekündigt werden."}},
+    {"@type": "Question", "name": "Was ist ein dynamischer Stromtarif?",
+     "acceptedAnswer": {"@type": "Answer", "text": "Beim dynamischen Stromtarif folgt der Arbeitspreis dem Börsenstrompreis, meist stündlich oder viertelstündlich. Voraussetzung ist ein intelligentes Messsystem (Smart Meter). Wer Verbrauch in günstige Stunden verschieben kann, kann profitieren, trägt aber das Risiko von Preisspitzen."}},
+    {"@type": "Question", "name": "Vergleicht Elecz deutsche Stromtarife?",
+     "acceptedAnswer": {"@type": "Answer", "text": "Noch nicht. Elecz arbeitet an einem eigenen, unabhängigen Tarifvergleich für Deutschland. Bis dahin bietet diese Seite den aktuellen Börsenstrompreis und eine neutrale Erklärung der Vertragsarten."}}
+  ]
+}
+</script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #f5f5f0; --bg2: #eeeee8; --bg3: #ffffff;
+  --border: #e0e0d8; --border2: #d0d0c8;
+  --text: #1a1a1a; --text2: #555550; --text3: #999990;
+  --accent: #f0a020; --accent2: #d88c10; --accent-dim: rgba(240,160,32,0.1);
+  --green: #1a7a40; --green-dim: rgba(26,122,64,0.08); --green-border: rgba(26,122,64,0.25);
+  --mono: 'DM Mono', monospace; --sans: 'DM Sans', -apple-system, sans-serif;
+}
+body { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 16px; line-height: 1.65; -webkit-font-smoothing: antialiased; }
+nav { background: var(--bg); border-bottom: 2px solid var(--border); padding: 0 24px; display: flex; align-items: center; justify-content: space-between; height: 58px; position: sticky; top: 0; z-index: 100; }
+nav a { color: var(--text2); text-decoration: none; font-size: 0.88rem; }
+.nav-logo { font-size: 1.3rem; font-weight: 700; color: var(--text) !important; letter-spacing: -0.01em; }
+.nav-logo .dot { color: var(--accent); }
+main { max-width: 860px; margin: auto; padding: 48px 24px; }
+.hero-eyebrow { font-family: var(--mono); font-size: 0.7rem; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent2); margin-bottom: 18px; }
+h1 { font-size: clamp(24px, 4.5vw, 40px); font-weight: 700; line-height: 1.18; letter-spacing: -0.025em; margin-bottom: 22px; }
+h1 .hl { color: var(--accent2); }
+h2 { font-size: clamp(17px, 2.5vw, 24px); font-weight: 700; letter-spacing: -0.02em; margin-bottom: 12px; }
+h3 { font-size: 1.02rem; margin-bottom: 6px; }
+.intro p, .section p, .section li { color: var(--text2); }
+.intro { max-width: 720px; margin-bottom: 32px; }
+.section { padding: 32px 0; border-top: 1px solid var(--border); }
+.section p { margin: 10px 0; }
+.section ul { margin: 10px 0 10px 20px; }
+.price-box { background: var(--bg3); border: 1px solid var(--border2); border-radius: 8px; padding: 20px 22px; max-width: 520px; }
+.price-label { font-size: 0.8rem; color: var(--text2); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.live-price { font-family: var(--mono); font-size: 1.6rem; font-weight: 600; color: var(--text3); display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.live-price .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text3); flex-shrink: 0; }
+.live-price.low { color: var(--green); } .live-price.low .dot { background: var(--green); }
+.live-price.medium { color: var(--accent2); } .live-price.medium .dot { background: var(--accent2); }
+.live-price.high { color: #c0300a; } .live-price.high .dot { background: #c0300a; }
+.price-note { font-size: 0.85rem; color: var(--text2); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 16px; }
+.card { background: var(--bg3); border: 1px solid var(--border2); border-radius: 8px; padding: 18px 20px; }
+.card p { font-size: 0.9rem; margin: 6px 0 0; }
+.notice { background: var(--green-dim); border: 1px solid var(--green-border); border-radius: 8px; padding: 18px 20px; margin: 16px 0; }
+.faq-item { border-bottom: 1px solid var(--border); padding: 18px 0; }
+.faq-item p { margin: 0; font-size: 0.92rem; }
+a { color: var(--accent2); }
+footer { border-top: 2px solid var(--border); padding: 24px; text-align: center; }
+footer p { font-size: 0.82rem; color: var(--text3); line-height: 1.9; }
+footer a { color: var(--text2); }
+a:focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
+@media (max-width: 700px) { main { padding: 32px 16px; } }
+</style>
+</head>
+<body>
+<nav aria-label="Hauptnavigation"><a class="nav-logo" href="/de/">⚡ Elecz<span class="dot">.</span>com</a><a href="/de/">Elecz für Entwickler &amp; KI →</a></nav>
+<main>
+<header class="intro">
+<p class="hero-eyebrow">ELECZ · STROMVERTRÄGE · DEUTSCHLAND</p>
+<h1>Stromverträge in Deutschland. <br><span class="hl">Verständlich erklärt.</span></h1>
+<p>Grundversorgung, Festpreis oder dynamischer Tarif? Hier finden Sie eine unabhängige Übersicht der Vertragsarten und den aktuellen Börsenstrompreis. Kostenlos und ohne Registrierung. Sie müssen keine persönlichen Daten angeben.</p>
+</header>
+
+<section class="section" aria-labelledby="price-heading">
+<h2 id="price-heading">Börsenstrompreis jetzt (Großhandel)</h2>
+<div class="price-box">
+<p class="price-label">Day-Ahead-Großhandelspreis · Gebotszone Deutschland</p>
+<p id="de-price" class="live-price" aria-live="polite"><span class="dot"></span>Wird geladen …</p>
+<p id="de-price-time" class="price-note"></p>
+<p class="price-note"><strong>Das ist nicht Ihr Strompreis.</strong> Der Großhandelspreis ist nur ein Teil des Endkundenpreises. Hinzu kommen Netzentgelte, Steuern, Abgaben, Umlagen und die Marge des Lieferanten. Relevant ist der Börsenpreis vor allem für dynamische Stromtarife.</p>
+</div>
+<p>Die Ampelfarbe zeigt, ob die aktuelle Stunde im Vergleich zum heutigen Tagesverlauf günstig, durchschnittlich oder teuer ist. Datenquelle: ENTSO-E Transparenzplattform, verarbeitet von Elecz.</p>
+</section>
+
+<section class="section" aria-labelledby="types-heading">
+<h2 id="types-heading">Welche Stromvertragsarten gibt es?</h2>
+<div class="cards">
+<div class="card"><h3>Grundversorgung</h3><p>Standardtarif des örtlichen Grundversorgers. Wer keinen eigenen Vertrag abschließt, landet automatisch hier. Meist teurer als Sonderverträge, aber mit nur zwei Wochen Frist kündbar.</p></div>
+<div class="card"><h3>Festpreis / Preisgarantie</h3><p>Sondervertrag mit garantiertem Preis für eine feste Laufzeit, oft 12 oder 24 Monate. Gut planbar. Achten Sie darauf, welche Preisbestandteile die Garantie tatsächlich umfasst.</p></div>
+<div class="card"><h3>Dynamischer Stromtarif</h3><p>Der Arbeitspreis folgt dem Börsenstrompreis, meist stündlich oder viertelstündlich. Voraussetzung ist ein intelligentes Messsystem (Smart Meter). Lohnt sich vor allem, wenn Sie Verbrauch verschieben können, etwa beim E-Auto oder der Wärmepumpe.</p></div>
+</div>
+</section>
+
+<section class="section" aria-labelledby="switch-heading">
+<h2 id="switch-heading">Worauf beim Stromanbieterwechsel achten?</h2>
+<ul>
+<li><strong>Jahresverbrauch:</strong> Steht auf Ihrer letzten Jahresabrechnung. Er bestimmt, welcher Tarif für Sie am günstigsten ist.</li>
+<li><strong>Grundpreis und Arbeitspreis:</strong> Bei niedrigem Verbrauch zählt der monatliche Grundpreis stärker, bei hohem Verbrauch der Preis pro kWh.</li>
+<li><strong>Boni:</strong> Neukundenboni senken oft nur die Kosten im ersten Jahr. Vergleichen Sie auch die Kosten ab dem zweiten Jahr.</li>
+<li><strong>Laufzeit und Kündigungsfrist:</strong> Kurze Fristen erhalten Ihre Flexibilität.</li>
+<li><strong>Vorkasse und Kaution:</strong> Tarife mit Vorauszahlung bergen ein Risiko, falls der Anbieter ausfällt.</li>
+</ul>
+<p>Den Wechsel übernimmt in der Regel der neue Anbieter, einschließlich der Kündigung beim bisherigen Lieferanten. Die Stromversorgung wird dabei nicht unterbrochen.</p>
+</section>
+
+<section class="section" aria-labelledby="elecz-heading">
+<h2 id="elecz-heading">Über Elecz</h2>
+<div class="notice">
+<p><strong>Elecz ist unabhängig.</strong> Elecz ist kein Stromanbieter. Ein eigener, unabhängiger Tarifvergleich für Deutschland ist in Arbeit. Bis dahin bietet diese Seite Informationen, aber noch keinen Tarifvergleich.</p>
+</div>
+<p>Elecz liefert Strompreisdaten für über 40 Märkte, auch direkt in KI-Assistenten wie ChatGPT und Claude. <a href="/de/">Mehr über Elecz für Entwickler und KI-Agenten →</a></p>
+</section>
+
+<section class="section" aria-labelledby="faq-heading">
+<h2 id="faq-heading">Häufige Fragen</h2>
+<div class="faq-item"><h3>Ist der Börsenstrompreis mein Strompreis?</h3><p>Nein. Der Börsenstrompreis ist ein Großhandelspreis am Day-Ahead-Markt. Ihr Endkundenpreis enthält zusätzlich Netzentgelte, Steuern, Abgaben, Umlagen und die Marge des Lieferanten und liegt deshalb deutlich höher.</p></div>
+<div class="faq-item"><h3>Was ist die Grundversorgung?</h3><p>Die Grundversorgung ist der Standardtarif des Grundversorgers in Ihrem Netzgebiet. Wer keinen eigenen Vertrag abschließt, wird automatisch grundversorgt. Sie ist oft teurer als Sonderverträge, kann aber mit einer Frist von zwei Wochen gekündigt werden.</p></div>
+<div class="faq-item"><h3>Was ist ein dynamischer Stromtarif?</h3><p>Beim dynamischen Stromtarif folgt der Arbeitspreis dem Börsenstrompreis, meist stündlich oder viertelstündlich. Voraussetzung ist ein intelligentes Messsystem (Smart Meter). Wer Verbrauch in günstige Stunden verschieben kann, kann profitieren, trägt aber das Risiko von Preisspitzen.</p></div>
+<div class="faq-item"><h3>Vergleicht Elecz deutsche Stromtarife?</h3><p>Noch nicht. Elecz arbeitet an einem eigenen, unabhängigen Tarifvergleich für Deutschland. Bis dahin bietet diese Seite den aktuellen Börsenstrompreis und eine neutrale Erklärung der Vertragsarten.</p></div>
+</section>
+</main>
+<footer><p>⚡ <a href="/de/">Elecz.com</a> · Betreiber: Sakari Korkia-Aho, Kokkola, Finnland · <a href="/de/impressum/">Impressum</a> · <a href="/terms/">Nutzungsbedingungen</a> · <a href="/privacy/">Datenschutz</a> · <a href="/how-we-compare/">Vergleichsgrundsätze</a> · <a href="/contact/">Kontakt</a></p></footer>
+<script>
+(async function () {
+  const el = document.getElementById("de-price");
+  const labels = { low: "günstig", medium: "durchschnittlich", high: "teuer" };
+  try {
+    const [spotRes, hoursRes] = await Promise.all([
+      fetch("/signal/spot?zone=DE"),
+      fetch("/signal/cheapest-hours?zone=DE")
+    ]);
+    if (!spotRes.ok) throw new Error("spot");
+    const spot = await spotRes.json();
+    const value = typeof spot.price === "number" ? spot.price : NaN;
+    const units = { "c/kWh": "ct/kWh", "ct/kWh": "ct/kWh" };
+    const unit = units[spot.unit];
+    const time = Date.parse(spot.timestamp);
+    // Show only a current EUR price with a known unit; never guess.
+    if (spot.zone !== "DE" || spot.currency !== "EUR" || !Number.isFinite(value) || !unit ||
+        !Number.isFinite(time) || Date.now() - time > 3 * 3600 * 1000 || spot.price_type) throw new Error("price");
+    let signal = null;
+    if (hoursRes.ok) {
+      const hours = await hoursRes.json();
+      if (hours && hours.available !== false) signal = hours.current_hour_signal || null;
+    }
+    const price = value.toLocaleString("de-DE", { maximumFractionDigits: 2 });
+    const stand = new Date(time).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
+    el.className = "live-price" + (labels[signal] ? " " + signal : "");
+    el.innerHTML = '<span class="dot"></span>' + price + " " + unit + (labels[signal] ? " · " + labels[signal] : "");
+    document.getElementById("de-price-time").textContent = "Stand: " + stand + " Uhr (MEZ)";
+  } catch (e) {
+    el.className = "live-price";
+    el.innerHTML = '<span class="dot"></span>Preis derzeit nicht verfügbar';
+  }
+})();
+</script>
+</body>
+</html>
