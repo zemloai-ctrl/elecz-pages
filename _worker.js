@@ -175,6 +175,103 @@ async function italianHome(request, env, ctx, render) {
   return transformed;
 }
 
+const PERIOD_SIGNAL_PATHS = new Set(["/signal/spot", "/signal/cheapest-hours", "/signal"]);
+const EDGE_CACHE_CONTROL = "Cloudflare-CDN-Cache-Control";
+const PERIOD_EXPIRY = "X-Elecz-Cache-Expires-At";
+const ORIGINAL_BROWSER_CACHE = "X-Elecz-Cache-Browser-Control";
+const MAX_PERIOD_TTL = 300;
+const MIN_PERIOD_TTL = 5;
+
+function remainingPeriodTtl(expiry, now) {
+  if (!/^\d{1,11}$/.test(expiry ?? "")) return 0;
+  return Math.floor((Number(expiry) * 1000 - now) / 1000);
+}
+
+function signalCacheAllowed(request) {
+  // Do not mix CORS, conditional, range, or credentialed requests into a public GET key.
+  return request.method === "GET" && ![
+    "Origin", "Authorization", "Cookie", "Range", "If-Range", "If-Match", "If-None-Match",
+    "If-Modified-Since", "If-Unmodified-Since",
+  ].some(name => request.headers.has(name));
+}
+
+function originPeriodTtl(response, expiry, now) {
+  if (response.status !== 200 || response.headers.has("Set-Cookie")) return 0;
+  // No public key for headers that can change the representation. Cloudflare
+  // handles the content-encoding negotiation itself.
+  const vary = response.headers.get("Vary");
+  if (vary && vary.toLowerCase() !== "accept-encoding") return 0;
+  // Only accept the exact opt-in sent by Core, never mixed or duplicate directives.
+  const match = /^max-age=([1-9]\d{0,2})$/.exec(response.headers.get(EDGE_CACHE_CONTROL) ?? "");
+  if (!match) return 0;
+  const maxAge = Number(match[1]);
+  const remaining = remainingPeriodTtl(expiry, now);
+  if (maxAge > MAX_PERIOD_TTL || remaining > maxAge || remaining < MIN_PERIOD_TTL) return 0;
+  return remaining;
+}
+
+function publicPeriodResponse(response, path, expiry, ttl, cached) {
+  const result = new Response(response.body, response);
+  if (cached) {
+    const browserControl = result.headers.get(ORIGINAL_BROWSER_CACHE);
+    if (browserControl === null) result.headers.delete("Cache-Control");
+    else result.headers.set("Cache-Control", browserControl);
+  }
+  result.headers.delete(ORIGINAL_BROWSER_CACHE);
+  if (expiry !== null && ttl >= MIN_PERIOD_TTL) result.headers.set(PERIOD_EXPIRY, expiry);
+  else result.headers.delete(PERIOD_EXPIRY);
+  result.headers.set(EDGE_CACHE_CONTROL, path === "/signal/spot" && ttl >= MIN_PERIOD_TTL
+    ? `max-age=${ttl}, must-revalidate` : "no-store");
+  return result;
+}
+
+async function periodSignal(request, url, render, ctx, hasNoBody) {
+  const cacheable = signalCacheAllowed(request);
+  let cache, cacheKey;
+  if (cacheable) {
+    try {
+      cache = caches.default;
+      // Ignore legacy 300s entries on rollout; preserve origin, path and the
+      // complete query string, including ordering and repeated parameters.
+      const keyUrl = new URL(url);
+      keyUrl.pathname = "/__elecz-cache/signal-period-v1" + url.pathname;
+      cacheKey = new Request(keyUrl, { method: "GET" });
+      const cached = await cache.match(cacheKey);
+      if (cached?.status === 200) {
+        const expiry = cached.headers.get(PERIOD_EXPIRY);
+        const ttl = remainingPeriodTtl(expiry, Date.now());
+        if (ttl >= MIN_PERIOD_TTL && ttl <= MAX_PERIOD_TTL) {
+          return publicPeriodResponse(cached, url.pathname, expiry, ttl, true);
+        }
+      }
+    } catch {
+      // The origin remains available if Worker cache storage is unavailable.
+    }
+  }
+
+  const response = await fetch(new Request(render + url.pathname + url.search, {
+    method: request.method,
+    headers: request.headers,
+    ...(!hasNoBody && request.body ? { body: request.body, duplex: "half" } : {}),
+    cache: "no-store",
+  }));
+  const expiry = response.headers.get(PERIOD_EXPIRY);
+  const ttl = cacheable ? originPeriodTtl(response, expiry, Date.now()) : 0;
+  if (cache && cacheKey && ttl) {
+    const toCache = new Response(response.clone().body, response);
+    const browserControl = response.headers.get("Cache-Control");
+    toCache.headers.delete(ORIGINAL_BROWSER_CACHE);
+    if (browserControl !== null) toCache.headers.set(ORIGINAL_BROWSER_CACHE, browserControl);
+    toCache.headers.delete(EDGE_CACHE_CONTROL);
+    toCache.headers.delete("CDN-Cache-Control");
+    toCache.headers.set("Cache-Control", `public, max-age=${ttl}, must-revalidate`);
+    // Cache API is best-effort; hard expiry is also checked after cache.match.
+    ctx.waitUntil(cache.put(cacheKey, toCache).catch(() => {}));
+  }
+  return publicPeriodResponse(response, url.pathname, expiry,
+    Math.min(ttl, remainingPeriodTtl(expiry, Date.now())), false);
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -254,6 +351,10 @@ export default {
       } catch {
         return Response.json({ error: "Usage analytics unavailable" }, { status: 502 });
       }
+    }
+
+    if (PERIOD_SIGNAL_PATHS.has(path)) {
+      return periodSignal(request, url, RENDER, ctx, hasNoBody);
     }
 
     const cacheable =
