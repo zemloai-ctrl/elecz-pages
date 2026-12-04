@@ -6,14 +6,16 @@ const workerSource = readFileSync(path.join(__dirname, "../_worker.js"), "utf8")
 const worker = import("data:text/javascript;base64," + Buffer.from(workerSource).toString("base64"));
 
 const EDGE = "Cloudflare-CDN-Cache-Control";
+const CORE = "X-Elecz-Cache-Control";
 const EXPIRY = "X-Elecz-Cache-Expires-At";
 const START = Date.parse("2026-12-04T00:00:00Z");
 const CLIENT_CACHE = "public, max-age=900";
 const ROOT = "https://elecz.example";
 
-function origin(body, { status = 200, maxAge, expiry, extra } = {}) {
+function origin(body, { status = 200, maxAge, edge, expiry, extra } = {}) {
   const headers = new Headers({ "Content-Type": "application/json", "Cache-Control": CLIENT_CACHE });
-  if (maxAge !== undefined) headers.set(EDGE, maxAge);
+  if (maxAge !== undefined) headers.set(CORE, maxAge);
+  if (edge !== undefined) headers.set(EDGE, edge);
   if (expiry !== undefined) headers.set(EXPIRY, expiry);
   for (const [name, value] of Object.entries(extra ?? {})) headers.set(name, value);
   return new Response(body == null ? null : JSON.stringify(body), { status, headers });
@@ -98,6 +100,31 @@ for (const minutes of [5, 15, 30, 60]) test(`ends at the ${minutes}-minute price
   assert.equal(mock.writes.length, 2);
 });
 
+test("accepts the custom handoff when CDN strips the standard header without exposing it", async t => {
+  const mock = install(t, () => origin({ price: 42 }, { maxAge: "max-age=90", expiry: START / 1000 + 90 }));
+  const first = await mock.request("/signal/spot");
+  assert.equal(first.headers.get(CORE), null);
+  assert.equal(first.headers.get(EDGE), "max-age=90, must-revalidate");
+  assert.equal([...mock.stored.values()][0].headers.get(CORE), null);
+  mock.at(START + 31_000);
+  const hit = await mock.request("/signal/spot");
+  assert.equal(hit.headers.get(CORE), null);
+  assert.equal(hit.headers.get(EDGE), "max-age=59, must-revalidate");
+  assert.equal(hit.headers.get(EXPIRY), first.headers.get(EXPIRY));
+  assert.equal(mock.upstream.length, 1);
+  assert.equal(mock.writes.length, 1);
+});
+
+test("accepts matching standard and custom directives", async t => {
+  const mock = install(t, () => origin({ price: 42 }, {
+    maxAge: "max-age=90", edge: "max-age=90", expiry: START / 1000 + 90,
+  }));
+  const response = await mock.request("/signal/spot");
+  assert.equal(response.headers.get(EDGE), "max-age=90, must-revalidate");
+  assert.equal(response.headers.get(CORE), null);
+  assert.equal(mock.writes.length, 1);
+});
+
 test("complete query string is cache-keyed; pre-rollout entries are not reused", async t => {
   const mock = install(t, (request, _now, id) => origin({ id, query: new URL(request.url).search }, {
     maxAge: "max-age=90", expiry: START / 1000 + 90,
@@ -119,6 +146,10 @@ test("complete query string is cache-keyed; pre-rollout entries are not reused",
 
 for (const [description, options, body] of [
   ["missing", { expiry: START / 1000 + 90 }, {}],
+  ["standard without custom", { edge: "max-age=90", expiry: START / 1000 + 90 }, {}],
+  ["explicit custom no-store overriding standard", { maxAge: "no-store", edge: "max-age=90", expiry: START / 1000 + 90 }, {}],
+  ["standard no-store conflicting with custom", { maxAge: "max-age=90", edge: "no-store", expiry: START / 1000 + 90 }, {}],
+  ["standard max-age conflicting with custom", { maxAge: "max-age=90", edge: "max-age=120", expiry: START / 1000 + 90 }, {}],
   ["malformed", { maxAge: "max-age=abc", expiry: START / 1000 + 90 }, {}],
   ["duplicate", { maxAge: "max-age=90, max-age=300", expiry: START / 1000 + 90 }, {}],
   ["conflicting", { maxAge: "max-age=90, no-store", expiry: START / 1000 + 90 }, {}],
@@ -141,6 +172,7 @@ for (const [description, options, body] of [
     assert.equal(response.status, options.status ?? 200);
     assert.deepEqual(await response.json(), body);
     assert.equal(response.headers.get(EDGE), "no-store");
+    assert.equal(response.headers.get(CORE), null);
     assert.equal(response.headers.get(EXPIRY), null);
     assert.equal(response.headers.get("Cache-Control"), CLIENT_CACHE);
   }

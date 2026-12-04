@@ -177,6 +177,7 @@ async function italianHome(request, env, ctx, render) {
 
 const PERIOD_SIGNAL_PATHS = new Set(["/signal/spot", "/signal/cheapest-hours", "/signal"]);
 const EDGE_CACHE_CONTROL = "Cloudflare-CDN-Cache-Control";
+const CORE_CACHE_CONTROL = "X-Elecz-Cache-Control";
 const PERIOD_EXPIRY = "X-Elecz-Cache-Expires-At";
 const ORIGINAL_BROWSER_CACHE = "X-Elecz-Cache-Browser-Control";
 const MAX_PERIOD_TTL = 300;
@@ -201,9 +202,12 @@ function originPeriodTtl(response, expiry, now) {
   // handles the content-encoding negotiation itself.
   const vary = response.headers.get("Vary");
   if (vary && vary.toLowerCase() !== "accept-encoding") return 0;
-  // Only accept the exact opt-in sent by Core, never mixed or duplicate directives.
-  const match = /^max-age=([1-9]\d{0,2})$/.exec(response.headers.get(EDGE_CACHE_CONTROL) ?? "");
-  if (!match) return 0;
+  // Cloudflare can consume the edge directive before this subrequest returns.
+  // Require Core's end-to-end handoff, and fail closed if a retained CDN copy disagrees.
+  const policy = response.headers.get(CORE_CACHE_CONTROL);
+  const match = /^max-age=([1-9]\d{0,2})$/.exec(policy ?? "");
+  const edgePolicy = response.headers.get(EDGE_CACHE_CONTROL);
+  if (!match || (edgePolicy !== null && edgePolicy !== policy)) return 0;
   const maxAge = Number(match[1]);
   const remaining = remainingPeriodTtl(expiry, now);
   if (maxAge > MAX_PERIOD_TTL || remaining > maxAge || remaining < MIN_PERIOD_TTL) return 0;
@@ -218,6 +222,7 @@ function publicPeriodResponse(response, path, expiry, ttl, cached) {
     else result.headers.set("Cache-Control", browserControl);
   }
   result.headers.delete(ORIGINAL_BROWSER_CACHE);
+  result.headers.delete(CORE_CACHE_CONTROL);
   if (expiry !== null && ttl >= MIN_PERIOD_TTL) result.headers.set(PERIOD_EXPIRY, expiry);
   else result.headers.delete(PERIOD_EXPIRY);
   result.headers.set(EDGE_CACHE_CONTROL, path === "/signal/spot" && ttl >= MIN_PERIOD_TTL
@@ -263,6 +268,7 @@ async function periodSignal(request, url, render, ctx, hasNoBody) {
     toCache.headers.delete(ORIGINAL_BROWSER_CACHE);
     if (browserControl !== null) toCache.headers.set(ORIGINAL_BROWSER_CACHE, browserControl);
     toCache.headers.delete(EDGE_CACHE_CONTROL);
+    toCache.headers.delete(CORE_CACHE_CONTROL);
     toCache.headers.delete("CDN-Cache-Control");
     toCache.headers.set("Cache-Control", `public, max-age=${ttl}, must-revalidate`);
     // Cache API is best-effort; hard expiry is also checked after cache.match.
