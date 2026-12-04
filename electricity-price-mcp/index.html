@@ -75,7 +75,7 @@
       {
         "@type": "Question",
         "name": "Which zones does cheapest_hours not support?",
-        "acceptedAnswer": { "@type": "Answer", "text": "cheapest_hours requires public day-ahead market data and is not available for Australia, New Zealand, South Korea, US-TX (ERCOT), South Africa, or the Philippines (PH-LUZ, PH-VIS, PH-MIN) — these markets publish only current or regulated prices, not day-ahead forecasts. spot_price still works for all of them." }
+        "acceptedAnswer": { "@type": "Answer", "text": "cheapest_hours requires public day-ahead market data and is not available for Australia, New Zealand, South Korea, South Africa, or the Philippines (PH-LUZ, PH-VIS, PH-MIN) — these markets publish only current or regulated prices, not day-ahead forecasts. spot_price still works for all of them." }
       },
       {
         "@type": "Question",
@@ -320,7 +320,7 @@
     </div>
     <div class="tool-card">
       <div class="tool-name">cheapest_hours</div>
-      <div class="tool-desc">Ranked cheapest hours today and tomorrow. Includes current-hour signal and next cheap window. Called for scheduling questions — EV charging, heat pump, dishwasher, batch jobs. Requires public day-ahead data — not available for AU, NZ, KR, US-TX (ERCOT), ZA, or PH-*. <a href="/cheapest-hours/" style="color: var(--accent2); text-decoration: underline; font-size: 0.82rem;">Full field reference →</a></div>
+      <div class="tool-desc">Ranked cheapest hours today and tomorrow. Includes current-hour signal and next cheap window. Called for scheduling questions — EV charging, heat pump, dishwasher, batch jobs. Requires public day-ahead data — not available for AU, NZ, KR, ZA, or PH-*. <a href="/cheapest-hours/" style="color: var(--accent2); text-decoration: underline; font-size: 0.82rem;">Full field reference →</a></div>
       <div class="tool-returns">→ <span>ranked_hours, current_hour_signal, cheap_window_ends, next_cheap_hour</span></div>
     </div>
     <div class="tool-card">
@@ -476,7 +476,7 @@ to start at 02:00 saves roughly 75% vs charging now."</span></pre>
     </div>
     <div class="faq-item">
       <div class="faq-q">Which zones does cheapest_hours not support?</div>
-      <div class="faq-a"><code>cheapest_hours</code> requires public day-ahead market data and is not available for Australia, New Zealand, South Korea, US-TX (ERCOT), South Africa, or the Philippines (PH-LUZ, PH-VIS, PH-MIN) — these markets publish only current or regulated prices, not day-ahead forecasts. <code>spot_price</code> still works for all of them.</div>
+      <div class="faq-a"><code>cheapest_hours</code> requires public day-ahead market data and is not available for Australia, New Zealand, South Korea, South Africa, or the Philippines (PH-LUZ, PH-VIS, PH-MIN) — these markets publish only current or regulated prices, not day-ahead forecasts. <code>spot_price</code> still works for all of them.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">What happens if the live price feed is temporarily unavailable?</div>
