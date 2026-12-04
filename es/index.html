@@ -167,7 +167,7 @@
         "name": "¿Elecz cubre Texas y California? ¿Funciona igual que en España?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Sí, con una diferencia. California (zona US-CA-SP15, mercado CAISO) funciona igual que España: spot_price y cheapest_hours disponibles, precio en USD c/kWh. Texas (zona US-TX-HB_HOUSTON, mercado ERCOT) tiene spot_price disponible, pero cheapest_hours no — ERCOT no publica precios day-ahead en formato abierto como CAISO o ENTSO-E, así que no hay datos de las próximas 24h sobre los que calcular las horas más baratas. Para ambos casos el precio es mayorista, sin cargos de transmisión, distribución ni impuestos."
+          "text": "Sí. California (zona US-CA-SP15, mercado CAISO) y Texas (zona US-TX-HB_HOUSTON, mercado ERCOT) funcionan igual que España: spot_price y cheapest_hours disponibles, precio en USD c/kWh. En Texas, cheapest_hours usa los precios day-ahead (DAM) de ERCOT. Para ambos casos el precio es mayorista, sin cargos de transmisión, distribución ni impuestos."
         }
       },
       {
@@ -594,7 +594,7 @@ curl "https://elecz.com/signal/cheapest-hours?zone=MX-MTY&hours=5"
   <ul style="padding-left: 20px; color: var(--text2); font-size: 0.95rem; line-height: 2; margin-bottom: 24px;">
     <li>Precio mayorista en <strong>USD c/kWh</strong> — no en EUR ni MXN</li>
     <li>California (<code style="font-family:var(--mono);font-size:0.82rem;color:var(--accent2);background:var(--accent-dim);padding:1px 5px;border-radius:3px">US-CA-SP15</code>, zona CAISO): <code style="font-family:var(--mono);font-size:0.82rem;color:var(--accent2)">spot_price</code> y <code style="font-family:var(--mono);font-size:0.82rem;color:var(--accent2)">cheapest_hours</code> disponibles, igual que en Europa</li>
-    <li>Texas (<code style="font-family:var(--mono);font-size:0.82rem;color:var(--accent2);background:var(--accent-dim);padding:1px 5px;border-radius:3px">US-TX-HB_HOUSTON</code>, zona ERCOT): <code style="font-family:var(--mono);font-size:0.82rem;color:var(--accent2)">spot_price</code> disponible; <code style="font-family:var(--mono);font-size:0.82rem;color:var(--accent2)">cheapest_hours</code> no disponible — ERCOT no publica precios day-ahead en formato abierto, a diferencia de CAISO o ENTSO-E</li>
+    <li>Texas (<code style="font-family:var(--mono);font-size:0.82rem;color:var(--accent2);background:var(--accent-dim);padding:1px 5px;border-radius:3px">US-TX-HB_HOUSTON</code>, zona ERCOT): <code style="font-family:var(--mono);font-size:0.82rem;color:var(--accent2)">spot_price</code> y <code style="font-family:var(--mono);font-size:0.82rem;color:var(--accent2)">cheapest_hours</code> disponibles (cheapest_hours con precios day-ahead de ERCOT)</li>
     <li>Precio <strong>mayorista únicamente</strong> — las tarifas minoristas de los proveedores de Texas (mercado desregulado) y California incluyen transmisión, distribución e impuestos adicionales</li>
   </ul>
 
@@ -603,8 +603,9 @@ curl "https://elecz.com/signal/cheapest-hours?zone=MX-MTY&hours=5"
     <pre>curl "https://elecz.com/signal/spot?zone=US-CA-SP15"
 curl "https://elecz.com/signal/cheapest-hours?zone=US-CA-SP15&hours=5"
 curl "https://elecz.com/signal/spot?zone=US-TX-HB_HOUSTON"
+curl "https://elecz.com/signal/cheapest-hours?zone=US-TX-HB_HOUSTON&hours=5"
 <span class="c"># → California: spot_price y cheapest_hours disponibles (fuente: CAISO_DAM)
-# → Texas: spot_price disponible (fuente: ERCOT_RT); cheapest_hours no disponible — ERCOT no publica datos day-ahead abiertos</span></pre>
+# → Texas: spot_price (fuente: ERCOT_RT) y cheapest_hours (fuente: ERCOT DAM) disponibles</span></pre>
   </div>
 
   <div class="es-note">
@@ -617,7 +618,7 @@ curl "https://elecz.com/signal/spot?zone=US-TX-HB_HOUSTON"
   <div class="faq-list">
     <div class="faq-item">
       <div class="faq-q">¿Elecz cubre Texas y California? ¿Funciona igual que en España?</div>
-      <div class="faq-a">Sí, con una diferencia. California (zona <code>US-CA-SP15</code>, mercado CAISO) funciona igual que España: <code>spot_price</code> y <code>cheapest_hours</code> disponibles, precio en USD c/kWh. Texas (zona <code>US-TX-HB_HOUSTON</code>, mercado ERCOT) tiene <code>spot_price</code> disponible, pero <code>cheapest_hours</code> no — ERCOT no publica precios day-ahead en formato abierto como CAISO o ENTSO-E, así que no hay datos de las próximas 24h sobre los que calcular las horas más baratas. Para ambos casos el precio es mayorista, sin cargos de transmisión, distribución ni impuestos.</div>
+      <div class="faq-a">Sí. California (zona <code>US-CA-SP15</code>, mercado CAISO) y Texas (zona <code>US-TX-HB_HOUSTON</code>, mercado ERCOT) funcionan igual que España: <code>spot_price</code> y <code>cheapest_hours</code> disponibles, precio en USD c/kWh. En Texas, <code>cheapest_hours</code> usa los precios day-ahead (DAM) de ERCOT. Para ambos casos el precio es mayorista, sin cargos de transmisión, distribución ni impuestos.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">¿Elecz cubre México? ¿Qué zona debo usar?</div>

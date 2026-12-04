@@ -185,7 +185,7 @@
       {
         "@type": "Question",
         "name": "Which countries are supported?",
-        "acceptedAnswer": { "@type": "Answer", "text": "cheapest_hours is supported across roughly 35 countries with public day-ahead electricity data, including all ENTSO-E members, the UK, US (CAISO, NYISO), Canada (Ontario), Japan, and Mexico. Markets without public day-ahead data — AU, NZ, KR, US-TX (ERCOT), ZA, and PH — support spot_price only. Full zone-by-zone breakdown at elecz.com/docs/." }
+        "acceptedAnswer": { "@type": "Answer", "text": "cheapest_hours is supported across roughly 35 countries with public day-ahead electricity data, including all ENTSO-E members, the UK, US (CAISO, ERCOT, NYISO), Canada (Ontario), Japan, and Mexico. Markets without public day-ahead data — AU, NZ, KR, ZA, and PH — support spot_price only. Full zone-by-zone breakdown at elecz.com/docs/." }
       }
     ]
   }
@@ -305,7 +305,7 @@
     <li style="padding:14px 0;border-top:1px solid var(--border);font-size:0.92rem;color:var(--text2);line-height:1.7;"><strong style="color:var(--text)">Timezone handling:</strong> every timestamp is returned in UTC (ISO 8601). Convert to the user's local timezone before displaying — don't apply a fixed hour offset, since that breaks around daylight saving transitions.</li>
     <li style="padding:14px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);font-size:0.92rem;color:var(--text2);line-height:1.7;"><strong style="color:var(--text)">Daylight saving:</strong> because the API always works in UTC internally, clock-change days don't cause duplicate or skipped hours in the ranking — that ambiguity only appears if you convert to local time before doing the ranking yourself.</li>
   </ul>
-  <p style="font-size:0.85rem;color:var(--text3);margin-top:16px;">Markets without public day-ahead data (AU, NZ, KR, US-TX, ZA, PH-*) can't use this ranking — see <a href="/docs/" style="color:var(--accent2)">the full market coverage table</a> for which zones support <code style="font-family:var(--mono);font-size:0.78rem">cheapest_hours</code>.</p>
+  <p style="font-size:0.85rem;color:var(--text3);margin-top:16px;">Markets without public day-ahead data (AU, NZ, KR, ZA, PH-*) can't use this ranking — see <a href="/docs/" style="color:var(--accent2)">the full market coverage table</a> for which zones support <code style="font-family:var(--mono);font-size:0.78rem">cheapest_hours</code>.</p>
 </div>
 
 <div class="section">
@@ -410,7 +410,7 @@ starts at 23:00 tonight."</span></pre>
     </div>
     <div class="faq-item">
       <div class="faq-q">Which countries are supported?</div>
-      <div class="faq-a"><code>cheapest_hours</code> is supported across roughly 35 countries with public day-ahead data — all ENTSO-E members, the UK, US (CAISO, NYISO), Canada (Ontario), Japan, and Mexico. AU, NZ, and KR do not publish day-ahead data, so <code>cheapest_hours</code> is not available for those zones — <code>spot_price</code> still works. Full zone-by-zone breakdown: <a href="/docs/">elecz.com/docs</a>.</div>
+      <div class="faq-a"><code>cheapest_hours</code> is supported across roughly 35 countries with public day-ahead data — all ENTSO-E members, the UK, US (CAISO, ERCOT, NYISO), Canada (Ontario), Japan, and Mexico. AU, NZ, and KR do not publish day-ahead data, so <code>cheapest_hours</code> is not available for those zones — <code>spot_price</code> still works. Full zone-by-zone breakdown: <a href="/docs/">elecz.com/docs</a>.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">Can an AI agent use the cheapest hours API?</div>
