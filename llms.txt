@@ -111,3 +111,19 @@ Mexico: MX-AGS, MX-MTY, MX-GDL, MX-PUE, MX-VER, MX-CHH, MX-HMO, MX-MID, MX-CUL, 
 - OpenAPI spec: https://raw.githubusercontent.com/zemloai-ctrl/elecz-api/main/openapi.json
 - MCP endpoint: https://elecz.com/mcp
 - Privacy policy: https://elecz.com/privacy
+
+## Swedish electricity price data
+
+- [/data/](https://elecz.com/data/)
+- [/data/se/](https://elecz.com/data/se/)
+- [/data/se/se1/](https://elecz.com/data/se/se1/)
+- [/data/se/se1.json](https://elecz.com/data/se/se1.json)
+- [/data/se/se2/](https://elecz.com/data/se/se2/)
+- [/data/se/se2.json](https://elecz.com/data/se/se2.json)
+- [/data/se/se3/](https://elecz.com/data/se/se3/)
+- [/data/se/se3.json](https://elecz.com/data/se/se3.json)
+- [/data/se/se4/](https://elecz.com/data/se/se4/)
+- [/data/se/se4.json](https://elecz.com/data/se/se4.json)
+- [/data/index.json](https://elecz.com/data/index.json)
+
+HTML and JSON use the same Core /signal/series response. Check status and last_successful_check_at. Prices exclude VAT, network charges and supplier margin. No redistribution license is asserted.

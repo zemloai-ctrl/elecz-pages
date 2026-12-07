@@ -152,4 +152,15 @@
 <url><loc>https://elecz.com/fi/kayttoehdot/</loc></url>
 <url><loc>https://elecz.com/fi/vertailuperiaatteet/</loc></url>
 <url><loc>https://elecz.com/fi/yhteystiedot/</loc></url>
+  <url><loc>https://elecz.com/data/</loc></url>
+  <url><loc>https://elecz.com/data/se/</loc></url>
+  <url><loc>https://elecz.com/data/se/se1/</loc></url>
+  <url><loc>https://elecz.com/data/se/se1.json</loc></url>
+  <url><loc>https://elecz.com/data/se/se2/</loc></url>
+  <url><loc>https://elecz.com/data/se/se2.json</loc></url>
+  <url><loc>https://elecz.com/data/se/se3/</loc></url>
+  <url><loc>https://elecz.com/data/se/se3.json</loc></url>
+  <url><loc>https://elecz.com/data/se/se4/</loc></url>
+  <url><loc>https://elecz.com/data/se/se4.json</loc></url>
+  <url><loc>https://elecz.com/data/index.json</loc></url>
 </urlset>
