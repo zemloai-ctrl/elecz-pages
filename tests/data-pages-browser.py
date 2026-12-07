@@ -33,7 +33,7 @@ try:
                               core["current_period"]["end_utc"], core["last_successful_check_at"]):
                     assert value in summary.inner_text()
                 assert zone in page.locator("h1").inner_text()
-                assert page.get_by_role("heading", name="Cheapest future periods", exact=True).bounding_box()["y"] < height
+                assert page.get_by_role("heading", name="Best future continuous windows", exact=True).bounding_box()["y"] < height
                 assert page.locator("form").count() == 0
                 page.screenshot(path=str(screens / f"{zone.lower()}-{width}.png"), full_page=False)
                 page.close()
