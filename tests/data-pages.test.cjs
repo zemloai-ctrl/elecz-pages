@@ -118,7 +118,7 @@ test('HEAD and unsupported methods are safe, invalid Core bodies fail closed',as
   assert.equal((await mock.request('/data/se/se3/',{method:'POST'})).status,405);
   assert.equal((await mock.request('/data/se/se3/',{method:'HEAD'})).status,503);
   const response=await mock.request('/data/se/se3.json');
-  assert.equal((await response.json()).status,'unavailable');assert.equal(mock.puts.length,0);
+  assert.equal((await response.json()).status,'unavailable');assert.equal(mock.puts.length,1,'only the no-price outage answer is held');assert.equal(mock.calls.length,1);
 });
 test('discoverability lists all published HTML/JSON pages and keeps signal robots exclusion',()=>{
   const root=path.join(__dirname,'..'),robots=fs.readFileSync(path.join(root,'robots.txt'),'utf8');
@@ -160,4 +160,12 @@ test('stale/unavailable Core answer is held 60 s at the edge but never for clien
   await mock.request('/data/se/se3.json');assert.equal(mock.calls.length,1,'second request uses edge hold');
   const again=await mock.request('/data/se/se3/');assert.equal(again.headers.get('Cache-Control'),'no-store');
   mock.at(START+61000);await mock.request('/data/se/se3/');assert.equal(mock.calls.length,2,'hold expires after 60 s');
+});
+test('Core down or timing out: 503 no-price answer is held 60 s at the edge',async t=>{
+  const mock=install(t,{reply:()=>{throw Error('timeout')}});
+  const first=await mock.request('/data/se/se3/');assert.equal(first.status,503);
+  assert.equal(first.headers.get('Cache-Control'),'no-store');
+  const second=await mock.request('/data/se/se3.json');assert.equal(second.status,503);
+  assert.equal(mock.calls.length,1,'outage answer reused');
+  mock.at(START+61000);await mock.request('/data/se/se3/');assert.equal(mock.calls.length,2);
 });

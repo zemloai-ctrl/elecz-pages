@@ -338,7 +338,7 @@ async function dataSeries(zone,origin,render,ctx) {
   try {cache=caches.default;const hit=await cache.match(key),deadline=Number(hit?.headers.get(SERIES_DEADLINE));
     if(hit?.status===200&&Number.isSafeInteger(deadline)&&deadline>Date.now()){
       const text=await seriesText(hit),data=JSON.parse(text);
-      if(validSeries(data,zone)&&deadline>Date.now())return {text,data,deadline:data.status==="ok"?deadline:0,status:200};
+      if(validSeries(data,zone)&&deadline>Date.now())return {text,data,deadline:data.status==="ok"?deadline:0,status:data.reason==="core_unavailable"?503:200};
     }}catch{/* Core remains usable if edge storage fails. */}
   const started=Date.now();
   try {
@@ -355,7 +355,12 @@ async function dataSeries(zone,origin,render,ctx) {
     const data={zone,status:"unavailable",reason:"core_unavailable",source:null,timezone:"Europe/Stockholm",
       today:[],tomorrow:[],current_period:null,tomorrow_available:false,cheapest_future_periods:[],
       best_future_windows:{},last_successful_check_at:null};
-    return {text:JSON.stringify(data),data,deadline:0,status:503};
+    const text=JSON.stringify(data);
+    // Core down or timing out: hold the no-price answer at the edge too.
+    if(cache)ctx.waitUntil(cache.put(key,new Response(text,{headers:{"Content-Type":"application/json",
+      "Cache-Control":`public, max-age=${DATA_NOT_OK_HOLD_MS/1000}, must-revalidate`,
+      [SERIES_DEADLINE]:String(Date.now()+DATA_NOT_OK_HOLD_MS)}})).catch(()=>{}));
+    return {text,data,deadline:0,status:503};
   }
 }
 function dataTime(value,tz) {
