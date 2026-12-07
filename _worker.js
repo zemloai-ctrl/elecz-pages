@@ -284,6 +284,12 @@ const DATA_FORMATTERS = Object.fromEntries(DATA_MARKETS.map(m=>[m.timezone,
   new Intl.DateTimeFormat("en-GB",{timeZone:m.timezone,year:"numeric",month:"2-digit",day:"2-digit",
     hour:"2-digit",minute:"2-digit",timeZoneName:"short"})]));
 const SERIES_DEADLINE = "X-Elecz-Series-Deadline";
+// The HTML answer stays short; JSON keeps Core's full ranking unchanged.
+const DATA_CHEAPEST_SHOWN = 12;
+// Core says no-store for stale/unavailable. Hold that answer briefly at the
+// edge so crawlers cannot turn a Core outage into a request storm. No prices
+// are shown in these states, so a short hold cannot present an old price.
+const DATA_NOT_OK_HOLD_MS = 60000;
 function seriesDeadline(response, started) {
   const parts=(response.headers.get("Cache-Control")||"").toLowerCase().split(",").map(v=>v.trim());
   const ages=parts.filter(v=>/^max-age\s*=/.test(v)), ageText=response.headers.get("Age")??"0";
@@ -332,7 +338,7 @@ async function dataSeries(zone,origin,render,ctx) {
   try {cache=caches.default;const hit=await cache.match(key),deadline=Number(hit?.headers.get(SERIES_DEADLINE));
     if(hit?.status===200&&Number.isSafeInteger(deadline)&&deadline>Date.now()){
       const text=await seriesText(hit),data=JSON.parse(text);
-      if(validSeries(data,zone)&&deadline>Date.now())return {text,data,deadline,status:200};
+      if(validSeries(data,zone)&&deadline>Date.now())return {text,data,deadline:data.status==="ok"?deadline:0,status:200};
     }}catch{/* Core remains usable if edge storage fails. */}
   const started=Date.now();
   try {
@@ -340,9 +346,10 @@ async function dataSeries(zone,origin,render,ctx) {
       cache:"no-store",redirect:"manual",signal:AbortSignal.timeout(10000)}));
     const text=await seriesText(response),data=JSON.parse(text);
     if(!validSeries(data,zone))throw Error("Invalid series");
-    const deadline=data.status==="ok"?seriesDeadline(response,started):0,ttl=Math.floor((deadline-Date.now())/1000);
+    const deadline=data.status==="ok"?seriesDeadline(response,started):0;
+    const edgeDeadline=data.status==="ok"?deadline:(response.status===200?Date.now()+DATA_NOT_OK_HOLD_MS:0),ttl=Math.floor((edgeDeadline-Date.now())/1000);
     if(cache&&ttl>0)ctx.waitUntil(cache.put(key,new Response(text,{headers:{"Content-Type":"application/json",
-      "Cache-Control":`public, max-age=${ttl}, must-revalidate`,[SERIES_DEADLINE]:String(deadline)}})).catch(()=>{}));
+      "Cache-Control":`public, max-age=${ttl}, must-revalidate`,[SERIES_DEADLINE]:String(edgeDeadline)}})).catch(()=>{}));
     return {text,data,deadline,status:response.status};
   }catch{
     const data={zone,status:"unavailable",reason:"core_unavailable",source:null,timezone:"Europe/Stockholm",
@@ -386,8 +393,9 @@ function dataAreaHtml(data,area,now) {
   if(!active)html+=`<p class="notice"><strong>${data.status==="stale"?"Data is not up to date (stale)":"Data unavailable"}.</strong> ${escapeHtml(data.reason??"")}. No current price or future recommendation is shown.</p>`;
   else html+=`<h2>Price now</h2>${current?`<p><strong>${dataPrice(current)}</strong></p><p>${dataPeriod(current,tz)} · ${escapeHtml(current.resolution_minutes)} min</p>`:'<p>Current period unavailable. No current price is shown.</p>'}`;
   html+=`<p>Last successful check: <time datetime="${escapeHtml(data.last_successful_check_at??"")}">${escapeHtml(data.last_successful_check_at??"Not available")}</time><br>Source: ${escapeHtml(data.source??"Not available")}; calculations: Elecz</p></section>`;
-  html+=`<section><h2>Cheapest future periods</h2>${future.length?'<ol>'+future.map(p=>`<li>${dataPeriod(p,tz)} · ${escapeHtml(p.resolution_minutes)} min — ${dataPrice(p)}</li>`).join('')+'</ol>':'<p>No future periods available.</p>'}</section>`;
   html+=`<section><h2>Best future continuous windows</h2>${windows.length?'<ul>'+windows.map(([h,p])=>`<li><strong>${escapeHtml(h)} hours</strong> — ${dataPrice(p,true)}<br>${dataPeriod(p,tz)}</li>`).join('')+'</ul>':'<p>No future windows available.</p>'}</section>`;
+  const shown=future.slice(0,DATA_CHEAPEST_SHOWN);
+  html+=`<section><h2>Cheapest future periods</h2>${shown.length?'<ol>'+shown.map(p=>`<li>${dataPeriod(p,tz)} · ${escapeHtml(p.resolution_minutes)} min — ${dataPrice(p)}</li>`).join('')+'</ol>'+(future.length>shown.length?`<p>${shown.length} cheapest of ${future.length} future periods shown. Full ranking: <a href="/data/${market.code}/${area.toLowerCase()}.json">JSON</a>.</p>`:''):'<p>No future periods available.</p>'}</section>`;
   if(active)for(const [label,rows]of[["Today",data.today],["Tomorrow",data.tomorrow]])html+=`<section><h2>${label}</h2>${rows.length?'<div class="scroll"><table><thead><tr><th>Delivery period (UTC and Stockholm)</th><th>Duration</th><th>Price</th></tr></thead><tbody>'+rows.map(p=>`<tr><td>${dataPeriod(p,tz)}</td><td>${escapeHtml(p.resolution_minutes)} min</td><td>${dataPrice(p)}</td></tr>`).join('')+'</tbody></table></div>':'<p>Prices have not been published or are unavailable.</p>'}</section>`;
   html+=`<p>FX rate: ${escapeHtml(data.fx_rate??"Not available")}; fetched: ${escapeHtml(data.fx_fetched_at??"Unknown")}; official date: ${escapeHtml(data.fx_date??"Unknown")}; source: ${escapeHtml(data.fx_source??"Unknown")}. ${escapeHtml(data.fx_reason??"")}</p>`;
   html+=`<nav>${market.areas.map(z=>`<a href="/data/${market.code}/${z.toLowerCase()}/">${z}</a>`).join('')}<a href="/data/${market.code}/${area.toLowerCase()}.json">JSON</a><a href="/signal/series?zone=${area}">REST API</a></nav>`;

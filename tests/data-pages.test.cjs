@@ -143,3 +143,21 @@ test('all original Worker code is byte-identical outside the approved new route 
   const expected=fs.readFileSync(path.join(__dirname,'fixtures/data-pages-legacy-worker.sha256'),'utf8').trim();
   assert.equal(crypto.createHash('sha256').update(original).digest('hex'),expected);
 });
+test('HTML puts best windows before a short cheapest list; JSON keeps full ranking',async t=>{
+  const mock=install(t);const html=await(await mock.request('/data/se/se3/')).text();const core=fixtures.SE3;
+  assert(html.indexOf('Best future continuous windows')<html.indexOf('Cheapest future periods'));
+  const list=html.split('<h2>Cheapest future periods</h2>')[1].split('</section>')[0];
+  const shown=(list.match(/<li>/g)||[]).length,future=core.cheapest_future_periods.filter(p=>Date.parse(p.start_utc)>START).length;
+  assert.equal(shown,Math.min(12,future));
+  if(future>12)assert(list.includes(`12 cheapest of ${future} future periods shown`));
+  assert.deepEqual(await(await mock.request('/data/se/se3.json')).json(),core);
+});
+test('stale/unavailable Core answer is held 60 s at the edge but never for clients',async t=>{
+  const body={...structuredClone(fixtures.SE3),status:'unavailable',reason:'disabled'};
+  const mock=install(t,{body,cc:'no-store',age:null});
+  const first=await mock.request('/data/se/se3/');
+  assert.equal(first.headers.get('Cache-Control'),'no-store');
+  await mock.request('/data/se/se3.json');assert.equal(mock.calls.length,1,'second request uses edge hold');
+  const again=await mock.request('/data/se/se3/');assert.equal(again.headers.get('Cache-Control'),'no-store');
+  mock.at(START+61000);await mock.request('/data/se/se3/');assert.equal(mock.calls.length,2,'hold expires after 60 s');
+});
