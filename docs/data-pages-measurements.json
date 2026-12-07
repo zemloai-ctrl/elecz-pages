@@ -1,0 +1,80 @@
+{
+  "environment": "Node v24.14.0; in-memory Cache API; mock Core latency 20ms; not Cloudflare production timings",
+  "sizes": [
+    {
+      "zone": "SE1",
+      "html_bytes": 94081,
+      "html_gzip_bytes": 9312,
+      "html_brotli_bytes": 5157,
+      "json_bytes": 56006,
+      "json_gzip_bytes": 3869,
+      "json_brotli_bytes": 2511
+    },
+    {
+      "zone": "SE2",
+      "html_bytes": 93916,
+      "html_gzip_bytes": 9016,
+      "html_brotli_bytes": 4952,
+      "json_bytes": 55841,
+      "json_gzip_bytes": 3504,
+      "json_brotli_bytes": 2389
+    },
+    {
+      "zone": "SE3",
+      "html_bytes": 95416,
+      "html_gzip_bytes": 10608,
+      "html_brotli_bytes": 5745,
+      "json_bytes": 57341,
+      "json_gzip_bytes": 4467,
+      "json_brotli_bytes": 2957
+    },
+    {
+      "zone": "SE4",
+      "html_bytes": 95461,
+      "html_gzip_bytes": 10717,
+      "html_brotli_bytes": 5836,
+      "json_bytes": 57386,
+      "json_gzip_bytes": 4578,
+      "json_brotli_bytes": 3009
+    }
+  ],
+  "cold_ms": {
+    "p50": 35.33170000000007,
+    "p95": 87.5632,
+    "samples": 4
+  },
+  "warm_ms": {
+    "p50": 4.6684999999999945,
+    "p95": 5.771099999999933,
+    "samples": 200
+  },
+  "sample": {
+    "requests": 208,
+    "core_calls": 4,
+    "cache_hits": 204,
+    "hit_percent": 98.07692307692308
+  },
+  "daily": [
+    {
+      "core_max_age": 300,
+      "core_age": 1,
+      "poll_seconds": 30,
+      "requests": 2880,
+      "core_calls_per_area_per_colo": 288
+    },
+    {
+      "core_max_age": 60,
+      "core_age": 1,
+      "poll_seconds": 30,
+      "requests": 2880,
+      "core_calls_per_area_per_colo": 1440
+    },
+    {
+      "core_max_age": 15,
+      "core_age": 1,
+      "poll_seconds": 30,
+      "requests": 2880,
+      "core_calls_per_area_per_colo": 2880
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "core_commit": "c2b68bc69a095ca518db560bd33436859bb5a490",
+  "source": "elecz-core tests/fixtures/series_se_2026_12/",
+  "virtual_now": "2026-12-06T13:00:00+00:00",
+  "fx_rate": "11.4 (test-only existing cache value)",
+  "note": "Core-produced response fixtures with saved native prices and simulated validated check/count evidence. No live requests. Worker performs no price/window calculation."
+}

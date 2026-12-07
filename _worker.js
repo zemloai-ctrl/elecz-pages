@@ -278,6 +278,160 @@ async function periodSignal(request, url, render, ctx, hasNoBody) {
     Math.min(ttl, remainingPeriodTtl(expiry, Date.now())), false);
 }
 
+// Only reviewed, published markets appear in either catalog or routes.
+const DATA_MARKETS = Object.freeze([{code:"se",name:"Sweden",timezone:"Europe/Stockholm",areas:["SE1","SE2","SE3","SE4"]}]);
+const DATA_FORMATTERS = Object.fromEntries(DATA_MARKETS.map(m=>[m.timezone,
+  new Intl.DateTimeFormat("en-GB",{timeZone:m.timezone,year:"numeric",month:"2-digit",day:"2-digit",
+    hour:"2-digit",minute:"2-digit",timeZoneName:"short"})]));
+const SERIES_DEADLINE = "X-Elecz-Series-Deadline";
+// The HTML answer stays short; JSON keeps Core's full ranking unchanged.
+const DATA_CHEAPEST_SHOWN = 12;
+// Core says no-store for stale/unavailable. Hold that answer briefly at the
+// edge so crawlers cannot turn a Core outage into a request storm. No prices
+// are shown in these states, so a short hold cannot present an old price.
+const DATA_NOT_OK_HOLD_MS = 60000;
+function seriesDeadline(response, started) {
+  const parts=(response.headers.get("Cache-Control")||"").toLowerCase().split(",").map(v=>v.trim());
+  const ages=parts.filter(v=>/^max-age\s*=/.test(v)), ageText=response.headers.get("Age")??"0";
+  if(response.status!==200||response.headers.has("Set-Cookie")||!parts.includes("public")||
+     (response.headers.get("Vary") && response.headers.get("Vary").toLowerCase()!=="accept-encoding")||
+     parts.some(v=>/^(no-store|no-cache|private)(=|$)/.test(v))||ages.length!==1||
+     !/^max-age=\d+$/.test(ages[0])||!/^\d+$/.test(ageText))return 0;
+  const max=Number(ages[0].slice(8)),age=Number(ageText);
+  if(!Number.isSafeInteger(max)||!Number.isSafeInteger(age)||age>=max)return 0;
+  let deadline=started+(max-age)*1000;
+  const date=Date.parse(response.headers.get("Date")||"");
+  if(Number.isFinite(date))deadline=Math.min(deadline,date+max*1000);
+  return Number.isSafeInteger(deadline)?deadline:0;
+}
+async function seriesText(response) {
+  const limit=1024*1024;
+  if(Number(response.headers.get("Content-Length"))>limit)throw Error("Oversized series");
+  const reader=response.body?.getReader();if(!reader)throw Error("Missing series");
+  const chunks=[];let size=0;
+  try {while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;
+    if(size>limit)throw Error("Oversized series");chunks.push(value);}}
+  finally {await reader.cancel().catch(()=>{});}
+  const all=new Uint8Array(size);let offset=0;for(const c of chunks){all.set(c,offset);offset+=c.byteLength;}
+  return new TextDecoder("utf-8",{fatal:true}).decode(all);
+}
+function validSeries(data,zone) {
+  const period=p=>p&&typeof p==="object"&&typeof p.start_utc==="string"&&typeof p.end_utc==="string"&&
+    Number.isFinite(Date.parse(p.start_utc))&&Number.isFinite(Date.parse(p.end_utc))&&
+    [5,15,30,60].includes(p.resolution_minutes)&&["string","number"].includes(typeof p.price)&&
+    (p.price_ore_kwh==null||Number.isFinite(p.price_ore_kwh));
+  return data?.zone===zone&&["ok","stale","unavailable"].includes(data.status)&&
+    [data.today,data.tomorrow,data.cheapest_future_periods].every(rows=>Array.isArray(rows)&&rows.length<=600&&rows.every(period))&&
+    (data.current_period==null||period(data.current_period))&&data.best_future_windows&&
+    typeof data.best_future_windows==="object"&&Object.entries(data.best_future_windows).length<=4&&
+    Object.entries(data.best_future_windows).every(([h,p])=>["1","2","3","4"].includes(h)&&(p==null||
+      (typeof p.start_utc==="string"&&typeof p.end_utc==="string"&&["string","number"].includes(typeof p.avg_price))));
+}
+function seriesHeaders(deadline,json) {
+  const ttl=Math.max(0,Math.floor((deadline-Date.now())/1000));
+  return {"Content-Type":json?"application/json; charset=utf-8":"text/html; charset=utf-8",
+    "Cache-Control":ttl?`public, max-age=${ttl}, must-revalidate`:"no-store",
+    "Cloudflare-CDN-Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
+}
+async function dataSeries(zone,origin,render,ctx) {
+  const key=new Request(origin+"/__elecz-cache/data-series-v1/"+zone);let cache;
+  try {cache=caches.default;const hit=await cache.match(key),deadline=Number(hit?.headers.get(SERIES_DEADLINE));
+    if(hit?.status===200&&Number.isSafeInteger(deadline)&&deadline>Date.now()){
+      const text=await seriesText(hit),data=JSON.parse(text);
+      if(validSeries(data,zone)&&deadline>Date.now())return {text,data,deadline:data.status==="ok"?deadline:0,status:data.reason==="core_unavailable"?503:200};
+    }}catch{/* Core remains usable if edge storage fails. */}
+  const started=Date.now();
+  try {
+    const response=await fetch(new Request(render+"/signal/series?zone="+zone,{headers:{Accept:"application/json"},
+      cache:"no-store",redirect:"manual",signal:AbortSignal.timeout(10000)}));
+    const text=await seriesText(response),data=JSON.parse(text);
+    if(!validSeries(data,zone))throw Error("Invalid series");
+    const deadline=data.status==="ok"?seriesDeadline(response,started):0;
+    const edgeDeadline=data.status==="ok"?deadline:(response.status===200?Date.now()+DATA_NOT_OK_HOLD_MS:0),ttl=Math.floor((edgeDeadline-Date.now())/1000);
+    if(cache&&ttl>0)ctx.waitUntil(cache.put(key,new Response(text,{headers:{"Content-Type":"application/json",
+      "Cache-Control":`public, max-age=${ttl}, must-revalidate`,[SERIES_DEADLINE]:String(edgeDeadline)}})).catch(()=>{}));
+    return {text,data,deadline,status:response.status};
+  }catch{
+    const data={zone,status:"unavailable",reason:"core_unavailable",source:null,timezone:"Europe/Stockholm",
+      today:[],tomorrow:[],current_period:null,tomorrow_available:false,cheapest_future_periods:[],
+      best_future_windows:{},last_successful_check_at:null};
+    const text=JSON.stringify(data);
+    // Core down or timing out: hold the no-price answer at the edge too.
+    if(cache)ctx.waitUntil(cache.put(key,new Response(text,{headers:{"Content-Type":"application/json",
+      "Cache-Control":`public, max-age=${DATA_NOT_OK_HOLD_MS/1000}, must-revalidate`,
+      [SERIES_DEADLINE]:String(Date.now()+DATA_NOT_OK_HOLD_MS)}})).catch(()=>{}));
+    return {text,data,deadline:0,status:503};
+  }
+}
+function dataTime(value,tz) {
+  const d=new Date(value);if(!value||!Number.isFinite(d.getTime()))return "Not available";
+  return DATA_FORMATTERS[tz].format(d);
+}
+function dataPeriod(p,tz) {
+  return `<time datetime="${escapeHtml(p.start_utc)}">${escapeHtml(p.start_utc)}</time> – <time datetime="${escapeHtml(p.end_utc)}">${escapeHtml(p.end_utc)}</time><small>${escapeHtml(dataTime(p.start_utc,tz))} – ${escapeHtml(dataTime(p.end_utc,tz))}</small>`;
+}
+function dataPrice(p,window=false) {
+  const ore=p[window?"avg_price_ore_kwh":"price_ore_kwh"],eur=p[window?"avg_price":"price"];
+  return `${ore==null?"öre/kWh unavailable (FX missing)":escapeHtml(ore)+" öre/kWh"} <small>${escapeHtml(eur)} ${escapeHtml(p.unit||"EUR/MWh")}</small>`;
+}
+function dataDataset(area,market=DATA_MARKETS.find(m=>m.areas.includes(area))) {
+  const url=`https://elecz.com/data/${market.code}/${area.toLowerCase()}`;
+  return {"@type":"Dataset","@id":url+"/#dataset",name:`Elpris ${area} idag – electricity prices and cheapest periods`,
+    description:`Native day-ahead periods and Core-calculated future windows for ${area}.`,url:url+"/",
+    spatialCoverage:{"@type":"Place",name:`${market.name} ${area}`},creator:{"@type":"Organization",name:"Elecz",url:"https://elecz.com/"},
+    isBasedOn:"https://transparency.entsoe.eu/",distribution:{"@type":"DataDownload",encodingFormat:"application/json",contentUrl:url+".json"}};
+}
+function dataCatalog(markets=DATA_MARKETS){return {"@context":"https://schema.org","@type":"DataCatalog",name:"Elecz electricity price data",
+  url:"https://elecz.com/data/",dataset:markets.flatMap(m=>m.areas.map(z=>dataDataset(z,m)))};}
+function dataShell(title,description,canonical,content,structured) {
+  const json=JSON.stringify(structured).replace(/</g,"\\u003c");
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="https://elecz.com${canonical}"><style>body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:auto;padding:1rem;color:#14251e;background:#fbfdfb}a{color:#145a3b}h1{font-size:1.6rem}h2{font-size:1.2rem}small{display:block;color:#43584d}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #dce5df}nav{display:flex;gap:1rem;flex-wrap:wrap}.notice{padding:1rem;background:#fff0ce}.summary{border-left:4px solid #20754d;padding-left:1rem}li{margin:.5rem 0}.scroll{overflow:auto}</style></head><body><main>${content}</main><footer><p>Spot prices exclude VAT, network charges and supplier margin. Source: ENTSO-E; calculations: Elecz.</p><nav><a href="/data/">Data</a><a href="/sv/">Elecz på svenska</a><a href="/cheapest-hours/">Cheapest hours</a><a href="/electricity-price-mcp/">MCP</a></nav></footer><script type="application/ld+json">${json}</script></body></html>`;
+}
+function dataAreaHtml(data,area,now) {
+  const market=DATA_MARKETS.find(m=>m.areas.includes(area));
+  const tz=market.timezone,active=data.status==="ok";
+  const current=active&&data.current_period&&Date.parse(data.current_period.start_utc)<=now&&Date.parse(data.current_period.end_utc)>now?data.current_period:null;
+  const future=active?data.cheapest_future_periods.filter(p=>Date.parse(p.start_utc)>now):[];
+  const windows=active?Object.entries(data.best_future_windows).filter(([,p])=>p&&Date.parse(p.start_utc)>now):[];
+  const title=`Elpris ${area} idag – spotpris och billigaste perioder`;
+  let html=`<h1>${title}</h1><section class="summary" aria-label="Current price and freshness">`;
+  if(!active)html+=`<p class="notice"><strong>${data.status==="stale"?"Data is not up to date (stale)":"Data unavailable"}.</strong> ${escapeHtml(data.reason??"")}. No current price or future recommendation is shown.</p>`;
+  else html+=`<h2>Price now</h2>${current?`<p><strong>${dataPrice(current)}</strong></p><p>${dataPeriod(current,tz)} · ${escapeHtml(current.resolution_minutes)} min</p>`:'<p>Current period unavailable. No current price is shown.</p>'}`;
+  html+=`<p>Last successful check: <time datetime="${escapeHtml(data.last_successful_check_at??"")}">${escapeHtml(data.last_successful_check_at??"Not available")}</time><br>Source: ${escapeHtml(data.source??"Not available")}; calculations: Elecz</p></section>`;
+  html+=`<section><h2>Best future continuous windows</h2>${windows.length?'<ul>'+windows.map(([h,p])=>`<li><strong>${escapeHtml(h)} hours</strong> — ${dataPrice(p,true)}<br>${dataPeriod(p,tz)}</li>`).join('')+'</ul>':'<p>No future windows available.</p>'}</section>`;
+  const shown=future.slice(0,DATA_CHEAPEST_SHOWN);
+  html+=`<section><h2>Cheapest future periods</h2>${shown.length?'<ol>'+shown.map(p=>`<li>${dataPeriod(p,tz)} · ${escapeHtml(p.resolution_minutes)} min — ${dataPrice(p)}</li>`).join('')+'</ol>'+(future.length>shown.length?`<p>${shown.length} cheapest of ${future.length} future periods shown. Full ranking: <a href="/data/${market.code}/${area.toLowerCase()}.json">JSON</a>.</p>`:''):'<p>No future periods available.</p>'}</section>`;
+  if(active)for(const [label,rows]of[["Today",data.today],["Tomorrow",data.tomorrow]])html+=`<section><h2>${label}</h2>${rows.length?'<div class="scroll"><table><thead><tr><th>Delivery period (UTC and Stockholm)</th><th>Duration</th><th>Price</th></tr></thead><tbody>'+rows.map(p=>`<tr><td>${dataPeriod(p,tz)}</td><td>${escapeHtml(p.resolution_minutes)} min</td><td>${dataPrice(p)}</td></tr>`).join('')+'</tbody></table></div>':'<p>Prices have not been published or are unavailable.</p>'}</section>`;
+  html+=`<p>FX rate: ${escapeHtml(data.fx_rate??"Not available")}; fetched: ${escapeHtml(data.fx_fetched_at??"Unknown")}; official date: ${escapeHtml(data.fx_date??"Unknown")}; source: ${escapeHtml(data.fx_source??"Unknown")}. ${escapeHtml(data.fx_reason??"")}</p>`;
+  html+=`<nav>${market.areas.map(z=>`<a href="/data/${market.code}/${z.toLowerCase()}/">${z}</a>`).join('')}<a href="/data/${market.code}/${area.toLowerCase()}.json">JSON</a><a href="/signal/series?zone=${area}">REST API</a></nav>`;
+  const dataset={"@context":"https://schema.org",...dataDataset(area),...(data.content_changed_at?{dateModified:data.content_changed_at}:{})};
+  return dataShell(title,`Elpris ${area} idag: spotpris i öre/kWh, billigaste framtida perioder och 1–4 timmars fönster. ENTSO-E, Elecz.`,`/data/se/${area.toLowerCase()}/`,html,dataset);
+}
+async function dataRoute(request,url,render,ctx) {
+  if(!["GET","HEAD"].includes(request.method))return new Response("Method not allowed",{status:405,headers:{Allow:"GET, HEAD"}});
+  const match=/^\/data\/([a-z]{2})\/([a-z0-9-]+)(?:\/|\.json)$/.exec(url.pathname);
+  const market=match&&DATA_MARKETS.find(m=>m.code===match[1]);
+  if(market?.areas.some(z=>z.toLowerCase()===match[2])){const zone=match[2].toUpperCase(),snapshot=await dataSeries(zone,url.origin,render,ctx),json=url.pathname.endsWith('.json');
+    return new Response(request.method==='HEAD'?null:json?snapshot.text:dataAreaHtml(snapshot.data,zone,Date.now()),
+      {status:snapshot.status,headers:seriesHeaders(snapshot.deadline,json)});}
+  const country=DATA_MARKETS.find(m=>url.pathname===`/data/${m.code}/`);
+  if(["/data/","/data/index.json"].includes(url.pathname)||country){
+    const markets=country?[country]:DATA_MARKETS,catalog=dataCatalog(markets),json=url.pathname.endsWith('.json');
+    const content='<h1>Electricity price data</h1>'+markets.map(m=>`<h2><a href="/data/${m.code}/">${escapeHtml(m.name)}</a> · Elpris idag</h2>${m.code==='se'?'<p>SE1: northern Sweden; SE2: north-central; SE3: south-central; SE4: southern Sweden.</p>':''}<ul>`+m.areas.map(z=>`<li><a href="/data/${m.code}/${z.toLowerCase()}/">${z} — elpris idag</a> · <a href="/data/${m.code}/${z.toLowerCase()}.json">JSON</a></li>`).join('')+'</ul>').join('');
+    return new Response(request.method==='HEAD'?null:json?JSON.stringify(catalog):dataShell('Electricity price data – Sweden SE1–SE4','Elpris idag, native periods and cheapest future windows.',url.pathname,content,catalog),{headers:{'Content-Type':json?'application/json; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600'}});
+  }
+  return new Response('Not found',{status:404,headers:{'Cache-Control':'no-store'}});
+}
+async function seriesProxy(request,url,render,ctx,hasNoBody) {
+  const zone=(url.searchParams.get('zone')??'').trim().toUpperCase();
+  if(signalCacheAllowed(request)&&DATA_MARKETS.some(m=>m.areas.includes(zone))){
+    const snapshot=await dataSeries(zone,url.origin,render,ctx);
+    return new Response(snapshot.text,{status:snapshot.status,headers:seriesHeaders(snapshot.deadline,true)});
+  }
+  return fetch(new Request(render+url.pathname+url.search,{method:request.method,headers:request.headers,
+    ...(!hasNoBody&&request.body?{body:request.body,duplex:'half'}:{}),cache:'no-store',redirect:'manual'}));
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -289,6 +443,9 @@ export default {
     // stream alongside GET, which otherwise throws:
     // "TypeError: Request with a GET/HEAD method cannot have a body."
     const hasNoBody = request.method === "GET" || request.method === "HEAD";
+    if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);
+    if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);
+    if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);
     // Public rolling 24h request counter. Cloudflare credentials stay server-side.
     if (path === "/usage") {
       if (request.method !== "GET" && request.method !== "HEAD") {

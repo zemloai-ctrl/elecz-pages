@@ -2,7 +2,7 @@ name: AU NSW preview checks
 on:
   pull_request:
     branches: [main]
-    paths: ['au/**', 'tests/**', '.github/workflows/au-nsw-preview.yml']
+    paths: ['au/**', 'tests/**', '_worker.js', 'sv/**', 'cheapest-hours/**', 'robots.txt', 'sitemap.xml', 'llms.txt', 'scripts/benchmarks/data-pages.cjs', '.github/workflows/au-nsw-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,11 +25,23 @@ jobs:
             files+=("$file")
           done
           node --test "${files[@]}"
+      - name: Swedish data-page measurements (mock Core only)
+        run: |
+          mkdir -p artifacts
+          node scripts/benchmarks/data-pages.cjs artifacts/data-pages-benchmark.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: data-pages-measurements
+          path: artifacts/data-pages-benchmark.json
+          retention-days: 30
   browsers:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -50,6 +62,19 @@ jobs:
         env:
           SCREENSHOT_DIR: artifacts/au-screenshots
         run: python tests/au-comparison-browser.py
+      - name: Swedish SSR desktop and mobile (no JavaScript, fixtures only)
+        env:
+          SCREENSHOT_DIR: artifacts/data-pages-screenshots
+        run: |
+          node scripts/benchmarks/render-data-pages.cjs /tmp/elecz-data-pages
+          python tests/data-pages-browser.py /tmp/elecz-data-pages
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: data-pages-screenshots
+          path: artifacts/data-pages-screenshots
+          if-no-files-found: ignore
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         if: always()
         with:
