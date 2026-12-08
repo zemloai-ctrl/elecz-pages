@@ -28,7 +28,7 @@ for(const z of ['SE1','SE2','SE3','SE4'])test(`${z}: three profiles, best answer
   assert.equal(r.status,200);assert.equal(r.headers.get('Cache-Control'),'no-store');
   const before=html.split('<h2>Comparison basis')[0];
   for(const n of levels){const d=fixture(z,n);assert(before.includes(n.toLocaleString('sv-SE')+' kWh/år'));assert(before.includes(d.best_fixed.annual_cost_estimate+' SEK/år'));assert(before.includes('Månadspris'));}
-  assert.equal(m.calls.length,3);assert(!html.includes('<form'));assert(!html.includes('<script src'));assert(!html.includes('"license"'));
+  assert.equal(m.calls.length,3);assert(!html.includes('<form'));assert(!html.includes('<script src'));assert(html.includes('"license":"https://elecz.com/terms/"'));
   assert(!/not provided/i.test(html));assert(!html.includes('Last successful source check:'));
   assert(html.includes('Source price date: 2026-12-07'));
   assert(html.includes('response generated: 2026-12-08T10:00:00+00:00 (not a source check)'));
