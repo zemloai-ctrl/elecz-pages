@@ -31,7 +31,7 @@ for(const zone of Object.keys(fixtures))test(`${zone}: one HTML fetch contains d
   assert(early.includes(core.current_period.price+' EUR/MWh'));assert(early.includes(core.current_period.start_utc));
   assert(early.includes(core.current_period.end_utc));assert(early.includes(core.last_successful_check_at));
   assert(early.includes(core.cheapest_future_periods[0].start_utc));assert(early.includes('Cheapest future periods'));
-  assert(!html.includes('<form'));assert(!html.includes('<script src'));assert(!html.includes('"license"'));
+  assert(!html.includes('<form'));assert(!html.includes('<script src'));assert(html.includes('"license":"https://elecz.com/terms/"'));
   assert.match(html,/<html lang="en">/);assert(html.includes('application/ld+json'));
   assert.equal(mock.calls.length,1);assert.equal(new URL(mock.calls[0].url).pathname,'/signal/series');
   const json=await(await mock.request(`/data/se/${zone.toLowerCase()}.json?bot=2`)).json();
@@ -90,7 +90,7 @@ test('already begun/expired Core windows are hidden, never replaced or trimmed',
 test('catalog publishes only Sweden, no placeholder countries or prices',async t=>{
   const mock=install(t);for(const url of ['/data/','/data/se/','/data/index.json']){
     const response=await mock.request(url);assert.equal(response.status,200);const text=await response.text();
-    for(const z of ['SE1','SE2','SE3','SE4'])assert(text.includes(z));assert(!text.includes('/data/fi/'));assert(!text.includes('"license"'));
+    for(const z of ['SE1','SE2','SE3','SE4'])assert(text.includes(z));assert(!text.includes('/data/fi/'));assert(text.includes('"license":"https://elecz.com/terms/"'));
   }
   for(const url of ['/data/fi/','/data/se/se5/','/data/se/unknown.json'])assert.equal((await mock.request(url)).status,404);
   assert.equal(mock.calls.length,0);
