@@ -376,12 +376,14 @@ function dataPrice(p,window=false) {
 }
 function dataDataset(area,market=DATA_MARKETS.find(m=>m.areas.includes(area))) {
   const url=`https://elecz.com/data/${market.code}/${area.toLowerCase()}`;
-  return {"@type":"Dataset","@id":url+"/#dataset",name:`Elpris ${area} idag – electricity prices and cheapest periods`,
+  return {"@type":"Dataset","@id":url+"/#dataset",license:DATA_TERMS_URL,name:`Elpris ${area} idag – electricity prices and cheapest periods`,
     description:`Native day-ahead periods and Core-calculated future windows for ${area}.`,url:url+"/",
     spatialCoverage:{"@type":"Place",name:`${market.name} ${area}`},creator:{"@type":"Organization",name:"Elecz",url:"https://elecz.com/"},
     isBasedOn:"https://transparency.entsoe.eu/",distribution:{"@type":"DataDownload",encodingFormat:"application/json",contentUrl:url+".json"}};
 }
-function dataCatalog(markets=DATA_MARKETS){return {"@context":"https://schema.org","@type":"DataCatalog",name:"Elecz electricity price data",
+// Elecz terms of use (same as the API page), not an open licence.
+const DATA_TERMS_URL="https://elecz.com/terms/";
+function dataCatalog(markets=DATA_MARKETS){return {"@context":"https://schema.org","@type":"DataCatalog",name:"Elecz electricity price data",license:DATA_TERMS_URL,
   url:"https://elecz.com/data/",dataset:markets.flatMap(m=>m.areas.map(z=>dataDataset(z,m)))};}
 function dataShell(title,description,canonical,content,structured) {
   const json=JSON.stringify(structured).replace(/</g,"\\u003c");
