@@ -175,6 +175,209 @@ async function italianHome(request, env, ctx, render) {
   return transformed;
 }
 
+// ─── Finland: best offers as server-rendered HTML ───────────────────────────
+// Three fixed housing profiles, ranked by the existing Contracts engine via
+// Core REST. Nothing is recalculated here: prices, periods, annual costs and
+// /go/ links are displayed as returned. Cached at the edge (stale-while-
+// revalidate) so Core sees at most three requests per hour per data centre.
+const FI_PROFILES = [
+  { id: "fi_apartment_district_v1", kwh: 2000, label: "Kerrostalo, kaukolämpö" },
+  { id: "fi_small_house_non_electric_v1", kwh: 5500, label: "Pientalo ilman sähkölämmitystä" },
+  { id: "fi_detached_electric_v1", kwh: 18000, label: "Sähkölämmitteinen omakotitalo" },
+];
+const FI_NUMBER = (value, digits = 2) => new Intl.NumberFormat("fi-FI", {
+  minimumFractionDigits: digits, maximumFractionDigits: digits,
+}).format(value);
+const FI_KWH = new Intl.NumberFormat("fi-FI", { useGrouping: "always" });
+const FI_CHECKED = new Intl.DateTimeFormat("fi-FI", {
+  day: "numeric", month: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
+  timeZone: "Europe/Helsinki",
+});
+const FI_MONTH = new Intl.DateTimeFormat("fi-FI", { month: "long", year: "numeric", timeZone: "Europe/Helsinki" });
+const FI_DATE = new Intl.DateTimeFormat("fi-FI", { timeZone: "Europe/Helsinki" });
+const FI_TOP = 3;
+
+function fiNumeric(value) { return typeof value === "number" && Number.isFinite(value); }
+
+// Only an Elecz /go/ link is ever shown; src=web marks website traffic.
+function fiOfferLink(value) {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    if (url.origin !== "https://elecz.com" || !url.pathname.startsWith("/go/") ||
+        url.username || url.password) return null;
+    url.searchParams.set("src", "web");
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function fiPeriodText(offer, component) {
+  const rows = Array.isArray(offer.price_periods) ? offer.price_periods.filter(p =>
+    p && p.component === component && fiNumeric(p.amount) && p.currency === "EUR" &&
+    p.unit === (component === "fixed_fee" ? "PER_MONTH" : "PER_KWH")) : [];
+  if (!rows.length) return null;
+  const fmt = p => component === "fixed_fee"
+    ? FI_NUMBER(p.amount) + " €/kk"
+    : FI_NUMBER(p.amount * 100, 4).replace(/0+$/, "").replace(/,$/, "") + " snt/kWh";
+  const [first, second] = rows;
+  if (rows.length === 1 && !first.valid_until_contract_month && !first.valid_until) return fmt(first);
+  if (rows.length === 2 && first.valid_from_contract_month === 1 && first.valid_until_contract_month &&
+      second.valid_from_contract_month === first.valid_until_contract_month + 1) {
+    const months = first.valid_until_contract_month;
+    return fmt(first) + (months === 1 ? " ensimmäisen kuukauden" : ` ensimmäiset ${months} kk`) +
+      ", sen jälkeen " + fmt(second);
+  }
+  if (rows.length === 2 && first.valid_until && second.valid_from &&
+      Date.parse(second.valid_from) > Date.parse(first.valid_until)) {
+    const until = new Date(first.valid_until);
+    if (!Number.isNaN(until.getTime())) return `${fmt(first)} ${FI_DATE.format(until)} asti, sen jälkeen ${fmt(second)}`;
+  }
+  return null;
+}
+
+function fiDuration(offer) {
+  if (offer.contract_terms_type === "ongoing") return "Toistaiseksi voimassa";
+  if (offer.contract_terms_type === "fixed_term" && offer.duration_class === "Over24") return "Määräaikainen, yli 24 kk";
+  if (fiNumeric(offer.contract_duration_months) && offer.contract_duration_months > 0) {
+    return `${FI_KWH.format(offer.contract_duration_months)} kk`;
+  }
+  return offer.contract_terms_type === "fixed_term" ? "Määräaikainen" : null;
+}
+
+function fiOffer(offer) {
+  if (!offer || typeof offer.provider !== "string" || !offer.provider.trim() ||
+      typeof offer.product_name !== "string" || !offer.product_name.trim() ||
+      !fiNumeric(offer.annual_cost_estimate) || offer.annual_cost_estimate < 0) return null;
+  const link = fiOfferLink(offer.go_url);
+  if (!link) return null;
+  const details = [];
+  const margin = fiPeriodText(offer, "margin") ?? (fiNumeric(offer.spot_margin_ckwh)
+    ? FI_NUMBER(offer.spot_margin_ckwh, 4).replace(/0+$/, "").replace(/,$/, "") + " snt/kWh" : null);
+  const energy = fiPeriodText(offer, "energy") ?? (fiNumeric(offer.fixed_price_ckwh)
+    ? FI_NUMBER(offer.fixed_price_ckwh) + " snt/kWh" : null);
+  const fee = fiPeriodText(offer, "fixed_fee") ?? (fiNumeric(offer.basic_fee_eur_month)
+    ? FI_NUMBER(offer.basic_fee_eur_month) + " €/kk" : null);
+  if (margin) details.push(["Pörssimarginaali", margin]);
+  if (energy) details.push(["Energiahinta", energy]);
+  if (fee) details.push(["Perusmaksu", fee]);
+  const duration = fiDuration(offer);
+  if (duration) details.push(["Sopimuksen kesto", duration]);
+  return {
+    provider: offer.provider, product: offer.product_name, cost: offer.annual_cost_estimate,
+    newCustomers: offer.new_customers_only === true, details, link,
+  };
+}
+
+function fiOfferHtml(offer) {
+  return `<li class="offer"><h4>${escapeHtml(offer.provider)}</h4><p class="product">${escapeHtml(offer.product)}</p>` +
+    (offer.newCustomers ? '<p class="badge">Vain uusille asiakkaille</p>' : "") +
+    `<p class="price">${escapeHtml(FI_NUMBER(offer.cost))} €</p><p class="price-label">Arvio ensimmäisille 12 sopimuskuukaudelle, sis. alv</p>` +
+    `<dl>${offer.details.map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join("")}</dl>` +
+    `<a class="btn-primary" href="${escapeHtml(offer.link)}" rel="sponsored noopener">Katso tarjous →</a></li>`;
+}
+
+async function renderFinnishOffers(render) {
+  const results = await Promise.allSettled(FI_PROFILES.map(async profile => {
+    const url = new URL("/signal/contract", render);
+    url.search = new URLSearchParams({ zone: "FI", housing_profile: profile.id });
+    const response = await fetch(url, { signal: AbortSignal.timeout(25000), redirect: "manual" });
+    if (!response.ok) throw new Error("Finnish contract API unavailable");
+    const data = await response.json();
+    if (data?.contract_comparison !== "available" || data.zone !== "FI" ||
+        data.assumptions?.annual_consumption_kwh !== profile.kwh) throw new Error("Finnish comparison unavailable");
+    const take = list => (Array.isArray(list) ? list : []).map(fiOffer).filter(Boolean).slice(0, FI_TOP);
+    return { profile, checked: data.source_checked_at, spot: take(data.top_spot_offers), fixed: take(data.top_fixed_offers) };
+  }));
+  const profiles = results.flatMap(r =>
+    r.status === "fulfilled" && (r.value.spot.length || r.value.fixed.length) ? [r.value] : []);
+  if (!profiles.length) return "";
+  const checkedTimes = profiles.map(p => Date.parse(p.checked)).filter(Number.isFinite);
+  const checked = checkedTimes.length ? new Date(Math.min(...checkedTimes)) : null;
+  const heading = `Parhaat sähkösopimukset ${FI_MONTH.format(checked ?? new Date())}`;
+  const items = [];
+  const cards = profiles.map(({ profile, spot, fixed }) => {
+    const kwh = `${FI_KWH.format(profile.kwh)} kWh/vuosi`;
+    const group = (title, offers) => {
+      for (const o of offers) items.push({
+        "@type": "ListItem", position: items.length + 1, name: `${o.provider} – ${o.product}`,
+        description: `${profile.label}, ${kwh}: ${title.toLowerCase()}, arvio ${FI_NUMBER(o.cost)} € / ensimmäiset 12 kk`,
+        url: o.link,
+      });
+      return `<section><h4 class="group-title">${escapeHtml(title)}</h4>${offers.length
+        ? `<ol class="offers">${offers.map(fiOfferHtml).join("")}</ol>`
+        : '<p class="note">Ei vertailukelpoisia tarjouksia.</p>'}</section>`;
+    };
+    return `<section class="profile" aria-labelledby="profile-${profile.kwh}"><h3 id="profile-${profile.kwh}">${escapeHtml(profile.label)} · ${escapeHtml(kwh)}</h3>` +
+      `<div class="groups">${group("Pörssisähkö", spot)}${group("Kiinteä hinta", fixed)}</div></section>`;
+  }).join("");
+  const json = JSON.stringify({ "@context": "https://schema.org", "@type": "ItemList", name: heading, itemListElement: items })
+    .replace(/</g, "\\u003c");
+  return `<section id="fi-best-offers" aria-labelledby="fi-best-heading">
+    <h2 id="fi-best-heading">${escapeHtml(heading)}</h2>
+    <p class="note">${checked ? `Tarjoustiedot tarkistettu viimeksi <time datetime="${escapeHtml(checked.toISOString())}">${escapeHtml(FI_CHECKED.format(checked))}</time>. ` : ""}Järjestys perustuu arvioituun vuosikustannukseen ensimmäisille 12 sopimuskuukaudelle. Sähkönsiirto ei sisälly hintoihin.</p>
+    <p class="notice">Osa linkeistä on kaupallisia yhteistyölinkkejä. Jos teet sopimuksen niiden kautta, Elecz voi saada palkkion. Palkkio ei vaikuta tarjousten järjestykseen.</p>
+    ${cards}
+    <script type="application/ld+json">${json}</script>
+  </section>`;
+}
+
+async function refreshFinnishOffers(cache, freshKey, latestKey, render) {
+  const html = await renderFinnishOffers(render);
+  if (html) {
+    await cache.put(latestKey, new Response(html, { headers: { "Cache-Control": "public, max-age=172800" } }));
+  }
+  await cache.put(freshKey, new Response(html, {
+    headers: { "Cache-Control": html ? "public, max-age=3600" : "public, max-age=60" },
+  }));
+}
+
+async function cachedFinnishOffers(origin, render, ctx) {
+  const cache = caches.default;
+  const freshKey = new URL("/__elecz-cache/fi-offers-v1/fresh", origin).href;
+  const latestKey = new URL("/__elecz-cache/fi-offers-v1/latest", origin).href;
+  const fresh = await cache.match(freshKey);
+  if (fresh) {
+    const html = await fresh.text();
+    if (html) return html;
+  }
+  const latest = await cache.match(latestKey);
+  if (!latest) {
+    // First visit in this data centre: render now so the page is never empty.
+    await refreshFinnishOffers(cache, freshKey, latestKey, render).catch(() => {});
+    const now = await cache.match(latestKey);
+    return now ? now.text() : "";
+  }
+  if (!fresh) ctx.waitUntil(refreshFinnishOffers(cache, freshKey, latestKey, render).catch(() => {}));
+  return latest.text();
+}
+
+async function finnishContractsPage(request, env, ctx, render) {
+  const url = new URL(request.url);
+  url.pathname = "/fi/sahkosopimukset/";
+  const headers = new Headers(request.headers);
+  headers.delete("If-None-Match");
+  headers.delete("If-Modified-Since");
+  const response = await env.ASSETS.fetch(new Request(url, { headers }));
+  if (!response.ok || !response.headers.get("Content-Type")?.includes("text/html")) return response;
+  let html;
+  try {
+    html = await cachedFinnishOffers(url.origin, render, ctx);
+  } catch {
+    return response;
+  }
+  if (!html) return response;
+  const transformed = new HTMLRewriter().on("#fi-offers-slot", {
+    element(element) { element.replace(html, { html: true }); },
+  }).transform(response);
+  transformed.headers.delete("ETag");
+  transformed.headers.delete("Last-Modified");
+  transformed.headers.delete("Content-Length");
+  transformed.headers.set("Cache-Control", "public, max-age=300");
+  return transformed;
+}
+
 const PERIOD_SIGNAL_PATHS = new Set(["/signal/spot", "/signal/cheapest-hours", "/signal"]);
 const EDGE_CACHE_CONTROL = "Cloudflare-CDN-Cache-Control";
 const CORE_CACHE_CONTROL = "X-Elecz-Cache-Control";
@@ -379,7 +582,7 @@ function dataDataset(area,market=DATA_MARKETS.find(m=>m.areas.includes(area))) {
   return {"@type":"Dataset","@id":url+"/#dataset",name:`Elpris ${area} idag – electricity prices and cheapest periods`,
     description:`Native day-ahead periods and Core-calculated future windows for ${area}.`,url:url+"/",
     spatialCoverage:{"@type":"Place",name:`${market.name} ${area}`},creator:{"@type":"Organization",name:"Elecz",url:"https://elecz.com/"},
-    isBasedOn:"https://transparency.entsoe.eu/",distribution:{"@type":"DataDownload",encodingFormat:"application/json",contentUrl:url+".json"}};
+    isBasedOn:"https://transparency.entsoe.eu/",license:"https://elecz.com/terms/",distribution:{"@type":"DataDownload",encodingFormat:"application/json",contentUrl:url+".json"}};
 }
 function dataCatalog(markets=DATA_MARKETS){return {"@context":"https://schema.org","@type":"DataCatalog",name:"Elecz electricity price data",
   url:"https://elecz.com/data/",dataset:markets.flatMap(m=>m.areas.map(z=>dataDataset(z,m)))};}
@@ -637,6 +840,9 @@ export default {
     ];
     if (request.method === "GET" && (path === "/it/" || path === "/it")) {
       return italianHome(request, env, ctx, RENDER);
+    }
+    if (request.method === "GET" && (path === "/fi/sahkosopimukset/" || path === "/fi/sahkosopimukset")) {
+      return finnishContractsPage(request, env, ctx, RENDER);
     }
     if (NO_SLASH_REDIRECT.includes(path)) {
       const assetUrl = new URL(url);
