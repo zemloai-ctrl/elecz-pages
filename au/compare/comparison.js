@@ -126,6 +126,7 @@ function render(data, input) {
   status.textContent = shared ? 'Estimates for the common plan set — not the whole postcode market.' : 'Estimates for the plans returned by the comparison service.';
   if (data.freshness === 'aging') result.append(node('p', 'Plan data is ageing. Confirm current pricing and terms with the retailer.'));
   if (typeof data.meter_limitation === 'string') result.append(node('p', data.meter_limitation));
+  if (typeof data.eligibility_notice === 'string') result.append(node('p', data.eligibility_notice));
   const cards = node('div', undefined, 'offers');
   data.offers.forEach((offer, index) => cards.append(offerCard(offer, index === 0 && data.recommended != null, shared)));
   result.append(cards);
