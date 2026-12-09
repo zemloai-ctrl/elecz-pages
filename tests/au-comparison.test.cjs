@@ -63,14 +63,14 @@ test('refined retry sends exact distributor and only supported parameters',async
   await h.submit();const q=new URL('https://test.invalid'+calls[0]).searchParams;
   assert.equal(q.get('distributor'),fixture.groups[2]);assert.equal(q.get('meter_type'),'Type 6');
   assert.deepEqual([...q.keys()].sort(),['zone','postcode','consumption','distributor','meter_type'].sort());
-  assert.equal(q.get('zone'),'AU-NSW');
+  assert.equal(q.get('zone'),'AU');
 });
 for (const input of ['abc','200','２０００','12345']) test('invalid postcode does not call API: '+input,async()=>{
   let count=0;const h=harness(async()=>{count++;});h.elements['#postcode'].value=input;await h.submit();assert.equal(count,0);assert.equal(cards(h).length,0);
 });
 test('postcode string retains leading zero and rates are not calculated in browser',async()=>{
   let url;const h=harness(async u=>(url=u,{ok:true,json:async()=>({contract_comparison:'not_available',reason:'state_not_supported'})}));
-  h.elements['#postcode'].value='0800';await h.submit();assert.equal(new URL('https://x.invalid'+url).searchParams.get('postcode'),'0800');assert.match(h.status(),/Only New South Wales/);
+  h.elements['#postcode'].value='0800';await h.submit();assert.equal(new URL('https://x.invalid'+url).searchParams.get('postcode'),'0800');assert.equal(h.status(),'A comparison is not available for this postcode.');
 });
 for(const data of [
   {contract_comparison:'not_available'}, // current disabled AU response
@@ -86,7 +86,7 @@ for(const data of [
 });
 function sharedMissing(key) {const data=shared();delete data[key];return data;}
 test('disabled comparison uses precise public availability wording',()=>{
-  const h=harness();h.render({contract_comparison:'not_available'});assert.equal(h.status(),'NSW electricity plan comparison is not yet publicly available.');
+  const h=harness();h.render({contract_comparison:'not_available'});assert.equal(h.status(),'Australian electricity plan comparison is not yet publicly available.');
 });
 for(const status of [400,422,503]) test('HTTP '+status+' removes previous results and never retries',async()=>{
   let count=0;const h=harness(async()=>{count++;return {ok:false,status};});h.render(available());await h.submit();
