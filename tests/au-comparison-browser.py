@@ -57,7 +57,7 @@ def run(browser,base,width,height,screenshots):
         if url.path!='/signal/contract':route.continue_();return
         query=parse_qs(url.query);requests.append(query)
         current=payload(query['postcode'][0],query.get('distributor',[None])[0])
-        assert query['zone']==['AU-NSW']
+        assert query['zone']==['AU']
         if mode[0]=='http_error':route.fulfill(status=503,body='{}',content_type='application/json');return
         if mode[0]=='network_error':route.abort();return
         if mode[0]=='disabled':data={'contract_comparison':'not_available','zone':'AU-NSW'}
@@ -80,7 +80,7 @@ def run(browser,base,width,height,screenshots):
     assert requests==[]
     page.locator('#postcode').fill('2650')
     page.get_by_role('button',name='Check plans').click()
-    expect(page.locator('#comparison-status')).to_have_text('NSW electricity plan comparison is not yet publicly available.')
+    expect(page.locator('#comparison-status')).to_have_text('Australian electricity plan comparison is not yet publicly available.')
     expect(page.locator('.offer')).to_have_count(0)
     if screenshots:
         page.screenshot(path=str(screenshots/f'nsw-disabled-{width}.png'),full_page=True)
