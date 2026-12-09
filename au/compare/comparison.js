@@ -8,7 +8,8 @@ const meter = document.querySelector('#meter-type');
 const distributor = document.querySelector('#distributor');
 const button = document.querySelector('#compare-button');
 const money = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', currencyDisplay: 'code' });
-const UNAVAILABLE = 'NSW electricity plan comparison is not yet publicly available.';
+const UNAVAILABLE = 'Australian electricity plan comparison is not yet publicly available.';
+const AU_MARKETS = ['AU_NSW', 'AU_VIC', 'AU_QLD', 'AU_SA', 'AU_ACT', 'AU_TAS'];
 const SHARED = 'This comparison includes plans available across all listed distributor options for your postcode. Selecting your exact distributor may reveal additional or cheaper plans.';
 const METER_TYPES = new Set(['', 'Type 0', 'Type 4', 'Type 4a', 'Type 5', 'Type 6']);
 let active;
@@ -66,7 +67,7 @@ function render(data, input) {
   const options = setOptions(data.distributors);
   if (state === 'not_available') {
     if (['snapshot_unavailable', 'market_data_unavailable', 'invalid_contracts_response'].includes(data.reason)) dataUnavailable();
-    else if (['state_not_supported', 'market_not_supported', 'postcode_not_supported'].includes(data.reason)) status.textContent = 'Only New South Wales is supported. A comparison is not available for this postcode.';
+    else if (['state_not_supported', 'market_not_supported', 'postcode_not_supported'].includes(data.reason)) status.textContent = 'A comparison is not available for this postcode.';
     else if (data.reason === 'postcode_required') status.textContent = 'Enter a valid four-digit Australian postcode.';
     else if (data.reason === 'invalid_consumption') status.textContent = 'Enter annual electricity use between 1 and 200,000 kWh.';
     else status.textContent = UNAVAILABLE;
@@ -88,7 +89,7 @@ function render(data, input) {
     status.textContent = 'No comparable plans were returned for these details. You can try a confirmed meter type or exact distributor, if you know them.';
     return;
   }
-  if (state !== 'available' || data.market !== 'AU_NSW' || data.currency !== 'AUD' ||
+  if (state !== 'available' || !AU_MARKETS.includes(data.market) || data.currency !== 'AUD' ||
       data.cost_scope !== 'annual_electricity_supply_including_gst' ||
       (data.freshness !== undefined && !['fresh', 'aging'].includes(data.freshness)) ||
       (data.postcode !== undefined && data.postcode !== input.postcode) ||
@@ -153,7 +154,7 @@ async function submit(event) {
   const controller = new AbortController();
   active = controller;
   const input = { postcode: postcode.value, consumption: Number(consumption.value) };
-  const query = new URLSearchParams({ zone: 'AU-NSW', postcode: input.postcode, consumption: String(input.consumption) });
+  const query = new URLSearchParams({ zone: 'AU', postcode: input.postcode, consumption: String(input.consumption) });
   if (meter.value) query.set('meter_type', meter.value);
   if (distributor.value) query.set('distributor', distributor.value);
   result.replaceChildren();
