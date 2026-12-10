@@ -87,10 +87,10 @@ test('already begun/expired Core windows are hidden, never replaced or trimmed',
   assert(html.includes('No future windows available'));assert(!html.includes('12:45:00Z</time></li>'));
   assert.deepEqual(await(await mock.request('/data/se/se3.json')).json(),body,'JSON is unchanged Core evidence');
 });
-test('catalog publishes only Sweden, no placeholder countries or prices',async t=>{
+test('catalog publishes Sweden and Australia, no placeholder countries or prices',async t=>{
   const mock=install(t);for(const url of ['/data/','/data/se/','/data/index.json']){
     const response=await mock.request(url);assert.equal(response.status,200);const text=await response.text();
-    for(const z of ['SE1','SE2','SE3','SE4'])assert(text.includes(z));assert(!text.includes('/data/fi/'));assert(text.includes('"license":"https://elecz.com/terms/"'));
+    for(const z of ['SE1','SE2','SE3','SE4'])assert(text.includes(z));assert(!text.includes('/data/fi/'));assert(text.includes('"license":"https://elecz.com/terms/"')); assert.equal(text.includes('/data/au/'),url!=='/data/se/');
   }
   for(const url of ['/data/fi/','/data/se/se5/','/data/se/unknown.json'])assert.equal((await mock.request(url)).status,404);
   assert.equal(mock.calls.length,0);
@@ -139,6 +139,7 @@ test('all original Worker code is byte-identical outside the approved new route 
     '    if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);\n',
     '    if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);\n',
     '    if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);\n',
+    "    if (path === \"/data/au\" || path.startsWith(\"/data/au/\")) return auDataRoute(request,url,RENDER,ctx);\n",
   ]){assert.equal(original.split(hook).length,2);original=original.replace(hook,'');}
   const expected=fs.readFileSync(path.join(__dirname,'fixtures/data-pages-legacy-worker.sha256'),'utf8').trim();
   assert.equal(crypto.createHash('sha256').update(original).digest('hex'),expected);
@@ -168,4 +169,80 @@ test('Core down or timing out: 503 no-price answer is held 60 s at the edge',asy
   const second=await mock.request('/data/se/se3.json');assert.equal(second.status,503);
   assert.equal(mock.calls.length,1,'outage answer reused');
   mock.at(START+61000);await mock.request('/data/se/se3/');assert.equal(mock.calls.length,2);
+});
+
+
+const AU_SPOT = {zone:"AU-NSW",price:-1.25,unit:"c/kWh",currency:"AUD",stale:false,
+  fallback:false,age_seconds:20,timestamp:"2026-12-06T13:00:00Z"};
+const AU_FREE = {state:"available",offers:[{market:"AU_VIC",retailer:"Example Retailer",
+  plan_name:"Free Midday <plan>",free_import_window:{start_local:"11:00",end_local_exclusive:"14:00",
+    timezone:"Australia/Melbourne",days:["MON"],max_kwh_per_day:24,max_kwh_per_hour:8},
+  eligibility:{smart_meter_required:true,conditions:["Residential customers only."]},
+  order:{url:"https://retailer.example/order"},retailer_verified_on:"2026-12-06",
+  availability:[{networks:["Powercor"],included_postcodes:["3220"],daily_supply_charge_aud_incl_gst:"1.10",
+    data_checked_at:"2026-12-06T12:00:00Z",source_urls:["https://retailer.example/source"]}]}]};
+
+function auFixture(req, spotOverrides={}) {
+  const u=new URL(req.url),zone=u.searchParams.get("zone");
+  assert.equal(req.headers.get("X-Elecz-Source"),"data-page");
+  let value;
+  if(u.pathname==="/signal/spot") value={...AU_SPOT,zone,...spotOverrides};
+  else if(u.pathname==="/signal/free-electricity-hours") value=AU_FREE;
+  else if(u.pathname==="/signal/contract") {
+    assert.equal(u.searchParams.get("consumption"),"4500");
+    value={zone,market:zone.replace("-","_"),annual_consumption_kwh:4500,
+      contract_comparison:"available",freshness:"fresh",cost_scope:"annual_electricity_supply_including_gst",
+      postcode:u.searchParams.get("postcode"),distributor:u.searchParams.get("distributor"),
+      offers:[1600,1300,1400,1500].map(cost=>({supplier:"Example",name:"Plan "+cost,annual_supply_cost_aud:cost,
+        go_url:"https://elecz.com/go/example?offer_id=one&src=rest"}))};
+  } else throw Error("Unexpected route");
+  return new Response(JSON.stringify(value),{headers:{"Cache-Control":"public, max-age=300"}});
+}
+
+test("Australian catalog and all six HTML and JSON routes are discoverable",async t=>{
+  const mock=install(t,{reply:auFixture});
+  const catalog=await(await mock.request("/data/au/index.json")).json();
+  assert.equal(catalog["@type"],"DataCatalog");
+  assert.equal(catalog.dataset.length,6);
+  assert.match(await(await mock.request("/data/au/")).text(),/<html lang="en-AU">/);
+  assert.equal((await mock.request("/data/au/vic")).status,301);
+  assert.equal((await mock.request("/data/au/wa/")).status,404);
+  assert.equal((await mock.request("/data/au/act/",{method:"POST"})).status,405);
+  for(const z of ["nsw","vic","sa","qld","tas","act"]){
+    const data=await(await mock.request("/data/au/"+z+".json")).json();
+    assert.equal(data.region,z.toUpperCase());
+    assert.equal(data.spot.zone,z==="act"?"AU-NSW":"AU-"+z.toUpperCase());
+    assert(data.offers.networks.every(n=>n.offers.length===3&&n.offers[0].annual_supply_cost_aud===1300));
+    const page=await(await mock.request("/data/au/"+z+"/")).text();
+    assert(page.includes('"/'+["data","au",z+".json"].join("/")+'"'));
+    assert(page.includes('"@type":"Dataset"'));
+    assert(!page.includes("<script src"));
+  }
+  assert(mock.calls.some(req=>new URL(req.url).searchParams.get("zone")==="AU-ACT"));
+  assert(!mock.calls.some(req=>new URL(req.url).pathname==="/signal/spot"&&new URL(req.url).searchParams.get("zone")==="AU-ACT"));
+  assert.equal(mock.calls.filter(req=>new URL(req.url).pathname==="/signal/free-electricity-hours").length,1);
+});
+
+test("Victorian HTML preserves free-hour conditions, source and network offer links",async t=>{
+  const mock=install(t,{reply:auFixture});
+  const html=await(await mock.request("/data/au/vic/")).text();
+  for(const text of ["-1.25 AUD c/kWh","wholesale spot price is negative","11:00–14:00","24 kWh/day","8 kWh/hour",
+    "Smart meter required","Residential customers only","Free Midday &lt;plan&gt;","Plan source","src=data","Data checked"])
+    assert(html.includes(text),text);
+  const data=await(await mock.request("/data/au/vic.json")).json();
+  assert.deepEqual(data.free_hours.offers[0].availability[0].included_postcodes,["3220"]);
+});
+
+test("Australian stale spot and failed sources are shown without fabricated data",async t=>{
+  const mock=install(t,{reply:req=>{
+    if(new URL(req.url).pathname!=="/signal/spot")throw Error("upstream offline");
+    return auFixture(req,{age_seconds:901});
+  }});
+  const data=await(await mock.request("/data/au/act.json")).json();
+  assert.equal(data.spot.price_c_kwh,null);
+  assert.equal(data.free_hours.state,"unavailable");
+  assert.equal(data.offers.networks[0].state,"unavailable");
+  const html=await(await mock.request("/data/au/act/")).text();
+  assert(html.includes("AEMO region NSW1"));
+  assert(!html.includes("-1.25 AUD c/kWh"));
 });
