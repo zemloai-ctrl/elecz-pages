@@ -306,3 +306,44 @@ test("Tasmania and ACT titles describe prices and plans, while HTML explains mis
     assert(html.includes("No verified free electricity hours are listed for this area."));
   }
 });
+
+
+test("Australian Contracts accepts a 12-second response before starting the next network",async t=>{
+  const budgets=new WeakMap();
+  t.mock.method(AbortSignal,"timeout",ms=>{
+    const signal=new AbortController().signal;
+    budgets.set(signal,ms);
+    return signal;
+  });
+  const requestBudgets=[];
+  const NativeRequest=globalThis.Request;
+  t.mock.method(globalThis,"Request",function(input,init){
+    const req=new NativeRequest(input,init);
+    if(init?.signal) requestBudgets.push([req,budgets.get(init.signal)]);
+    return req;
+  });
+  const completed=[];
+  let active=0, now=START;
+  const mock=install(t,{reply:async req=>{
+    const url=new URL(req.url);
+    const budget=requestBudgets.find(([request])=>request===req)?.[1];
+    if(url.pathname!=="/signal/contract"){
+      assert.equal(budget,10000);
+      return auFixture(req);
+    }
+    assert.equal(++active,1);
+    try {
+      await Promise.resolve();
+      const elapsed=12000;
+      now+=elapsed;
+      mock.at(now);
+      if(elapsed>=budget) throw new DOMException("Timed out","TimeoutError");
+      assert.equal(budget,20000);
+      completed.push(url.searchParams.get("postcode"));
+      return auFixture(req);
+    } finally { active--; }
+  }});
+  const data=await(await mock.request("/data/au/vic.json")).json();
+  assert.deepEqual(completed,["3000","3220","3046","3840","3199"]);
+  assert(data.offers.networks.every(n=>n.state==="available"));
+});
