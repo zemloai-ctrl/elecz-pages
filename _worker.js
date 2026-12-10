@@ -640,19 +640,21 @@ async function seriesProxy(request,url,render,ctx,hasNoBody) {
 
 // Australian AI data pages. The Swedish series routes keep their own cache and renderer.
 const AU_DATA_AREAS = {
-  nsw: {name:"New South Wales", timezone:"Australia/Sydney", networks:[["Ausgrid","2000"],["Endeavour","2150"],["Essential Energy","2650"]]},
-  vic: {name:"Victoria", timezone:"Australia/Melbourne", networks:[["Citipower","3000"],["Powercor","3220"],["Jemena","3046"],["AusNet Services (electricity)","3840"],["United Energy","3199"]]},
-  qld: {name:"Queensland", timezone:"Australia/Brisbane", networks:[["Energex","4000"],["Ergon","4810"]]},
-  sa: {name:"South Australia", timezone:"Australia/Adelaide", networks:[["SA Power Networks","5000"]]},
-  tas: {name:"Tasmania", timezone:"Australia/Hobart", networks:[["TasNetworks","7000"]]},
-  act: {name:"Australian Capital Territory", timezone:"Australia/Sydney", networks:[["Evoenergy","2600"]]},
+  nsw: {name:"New South Wales", city:"Sydney", timezone:"Australia/Sydney", networks:[["Ausgrid","2000"],["Endeavour","2150"],["Essential Energy","2650"]]},
+  vic: {name:"Victoria", city:"Melbourne", timezone:"Australia/Melbourne", networks:[["Citipower","3000"],["Powercor","3220"],["Jemena","3046"],["AusNet Services (electricity)","3840"],["United Energy","3199"]]},
+  qld: {name:"Queensland", city:"Brisbane", timezone:"Australia/Brisbane", networks:[["Energex","4000"],["Ergon","4810"]]},
+  sa: {name:"South Australia", city:"Adelaide", timezone:"Australia/Adelaide", networks:[["SA Power Networks","5000"]]},
+  tas: {name:"Tasmania", city:"Hobart", timezone:"Australia/Hobart", networks:[["TasNetworks","7000"]]},
+  act: {name:"Australian Capital Territory", city:"Canberra", timezone:"Australia/Sydney", networks:[["Evoenergy","2600"]]},
 };
 const AU_AEMO = "https://aemo.com.au/energy-systems/electricity/national-electricity-market-nem/data-nem";
 const AU_AER = "https://www.energymadeeasy.gov.au/";
 const AU_VIC_SOURCE = "https://compare.energy.vic.gov.au/";
 const AU_DATA_ORIGIN = "https://elecz.com";
 const AU_CONSUMPTION = 4500;
-const AU_SPOT_MAX_AGE = 900;
+const AU_SPOT_MAX_AGE = 2700;
+// Cache hits remain available while one Contracts miss is running in this isolate.
+let auContractMissInFlight = false;
 
 async function auDataFetch(path, origin, render, ctx, limit, validate) {
   const key = new Request(origin + "/__elecz-cache/au-data-v1" + path);
@@ -663,28 +665,42 @@ async function auDataFetch(path, origin, render, ctx, limit, validate) {
     if (hit && Number(hit.headers.get(SERIES_DEADLINE)) > Date.now()) return await hit.json();
   } catch { /* Continue without cache. */ }
 
-  const started = Date.now();
-  let deadline = 0;
+  const contract = path.startsWith("/signal/contract?");
   let result = {data:null, checked_at:null, upstream_age_seconds:0};
+  // Avoid waiting on another request's I/O. A concurrent miss can use the
+  // cache once filled; this response can still show spot and free hours.
+  if (contract && auContractMissInFlight) return result;
+  if (contract) auContractMissInFlight = true;
   try {
-    const response = await fetch(new Request(render + path, {
-      headers:{Accept:"application/json", "X-Elecz-Source":"data-page"},
-      redirect:"manual", signal:AbortSignal.timeout(10000),
-    }));
-    if (!response.ok) throw Error("Upstream error");
-    const data = await response.json();
-    if (!validate(data)) throw Error("Unexpected data");
-    result = {data, checked_at:new Date().toISOString(), upstream_age_seconds:Number(response.headers.get("Age") ?? 0)};
-    deadline = Math.min(started + limit * 1000, seriesDeadline(response, started));
-  } catch {
-    // Briefly hold failed reads; never serve an older successful snapshot in their place.
-    deadline = Date.now() + 60000;
+    const started = Date.now();
+    let deadline = 0;
+    try {
+      const response = await fetch(new Request(render + path, {
+        headers:{Accept:"application/json", "X-Elecz-Source":"data-page"},
+        redirect:"manual", signal:AbortSignal.timeout(10000),
+      }));
+      if (!response.ok) throw Error("Upstream error");
+      const received = Date.now();
+      const data = await response.json();
+      if (!validate(data)) throw Error("Unexpected data");
+      result = {data, checked_at:new Date(received).toISOString(), upstream_age_seconds:Number(response.headers.get("Age") ?? 0)};
+      deadline = Math.min(started + limit * 1000, seriesDeadline(response, started));
+    } catch {
+      // Briefly hold failed reads; never serve an older successful snapshot in their place.
+      deadline = Date.now() + 60000;
+    }
+    const ttl = Math.floor((deadline - Date.now()) / 1000);
+    if (cache && ttl > 0) {
+      const write = cache.put(key, new Response(JSON.stringify(result), {
+        headers:{"Content-Type":"application/json","Cache-Control":`public, max-age=${ttl}`,[SERIES_DEADLINE]:String(deadline)},
+      })).catch(()=>{});
+      if (contract) await write;
+      else ctx.waitUntil(write);
+    }
+    return result;
+  } finally {
+    if (contract) auContractMissInFlight = false;
   }
-  const ttl = Math.floor((deadline - Date.now()) / 1000);
-  if (cache && ttl > 0) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(result), {
-    headers:{"Content-Type":"application/json","Cache-Control":`public, max-age=${ttl}`,[SERIES_DEADLINE]:String(deadline)},
-  })).catch(()=>{}));
-  return result;
 }
 
 function auSafeUrl(value) {
@@ -725,26 +741,31 @@ async function auAreaData(slug, origin, render, ctx) {
   const spotZone = slug === "act" ? "AU-NSW" : zone;
   const source = slug === "vic" ? AU_VIC_SOURCE : AU_AER;
   const get = (path, limit, validate) => auDataFetch(path, origin, render, ctx, limit, validate);
-  const [spotRead, freeRead, ...networkReads] = await Promise.all([
+  const spotAndFree = Promise.all([
     get("/signal/spot?zone=" + spotZone, 300, d=>d?.zone===spotZone),
     get("/signal/free-electricity-hours", 300, d=>Array.isArray(d?.offers) &&
       ["available","no_verified_offers"].includes(d.state)),
-    ...area.networks.map(([network, postcode])=>get("/signal/contract?" + new URLSearchParams({
-      zone, postcode, consumption:String(AU_CONSUMPTION), distributor:network,
-    }), 21600, d=>d?.zone===zone)),
   ]);
+  const networkReads = [];
+  for (const [network, postcode] of area.networks) {
+    networkReads.push(await get("/signal/contract?" + new URLSearchParams({
+      zone, postcode, consumption:String(AU_CONSUMPTION), distributor:network,
+    }), 21600, d=>d?.zone===zone));
+  }
+  const [spotRead, freeRead] = await spotAndFree;
   const rawSpot = spotRead.data;
-  const age = Number(rawSpot?.age_seconds) + spotRead.upstream_age_seconds + Math.max(0, (Date.now() - Date.parse(spotRead.checked_at))/1000);
+  const sourceTime = Date.parse(spotRead.checked_at) - (Number(rawSpot?.age_seconds) + spotRead.upstream_age_seconds) * 1000;
+  const age = (Date.now() - sourceTime) / 1000;
   const spotOk = rawSpot?.stale === false && rawSpot.fallback === false &&
     rawSpot.currency === "AUD" && rawSpot.unit === "c/kWh" && Number.isFinite(rawSpot.price) &&
-    Number.isFinite(rawSpot.age_seconds) && age >= 0 && age <= AU_SPOT_MAX_AGE;
+    Number.isFinite(rawSpot.age_seconds) && rawSpot.age_seconds >= 0 && spotRead.upstream_age_seconds >= 0 && age >= 0 && age <= AU_SPOT_MAX_AGE;
   const free = (freeRead.data?.offers ?? []).filter(o=>o.market===market && o.free_import_window && Array.isArray(o.availability))
     .map(o=>({...o, order_url:auOrderLink(o,o.order?.url)}));
   return {
     region, name:area.name, timezone:area.timezone,
     spot:{state:spotOk?"available":"unavailable", zone:spotZone, source:AU_AEMO,
       price_c_kwh:spotOk?rawSpot.price:null, checked_at:spotRead.checked_at,
-      source_age_seconds:spotOk?Math.floor(age):null, upstream_timestamp:spotOk && Number.isFinite(Date.parse(rawSpot.timestamp)) ? rawSpot.timestamp : null},
+      source_age_seconds:spotOk?Math.floor(age):null, source_timestamp:spotOk?new Date(sourceTime).toISOString():null},
     free_hours:{state:freeRead.data?(free.length?"available":"no_verified_offers"):"unavailable",
       checked_at:freeRead.checked_at, source, offers:free},
     offers:{annual_consumption_kwh:AU_CONSUMPTION, source, networks:area.networks.map(([network,postcode],i)=>{
@@ -823,26 +844,27 @@ function auAreaHtml(data, slug) {
   const price=spot.state==="available"?`${escapeHtml(spot.price_c_kwh)} AUD c/kWh`:"currently unavailable";
   const active=offers.networks.filter(n=>n.offers.length);
   const example=active[0], freeWindow=free.offers[0]?.free_import_window;
-  const title=`${name} electricity today: spot price, free hours and plans`;
-  const description=`Check today's ${name} wholesale electricity price, verified free electricity hours and single-rate plans by network at 4,500 kWh a year.`;
+  const title=`Free electricity in ${slug==="nsw"?"NSW":name} | Electricity prices & plans`;
+  const description=`Find verified free electricity hours in ${name}, check today's wholesale electricity prices per kWh and compare single-rate electricity plans by network.`;
+  const schemes = ["Solar Sharer","Midday Power Saver"].filter(scheme=>free.offers.some(o=>o.plan_name.toLowerCase().includes(scheme.toLowerCase())));
   const timestamps=[spot.checked_at,free.checked_at,...offers.networks.map(n=>n.checked_at)].filter(Boolean).sort();
   const schema=auDataset(slug);
   if(timestamps.length) schema.dateModified=timestamps.at(-1);
   return auShell(title,description,`/data/au/${slug}/`,`<h1>${escapeHtml(title)}</h1>
-    <p>Wholesale spot price now: <strong>${price}</strong> (AEMO).
-    ${freeWindow?`${free.offers.length} verified plans offer free electricity during specified hours. One example is ${escapeHtml(freeWindow.start_local)}–${escapeHtml(freeWindow.end_local_exclusive)} (${escapeHtml(freeWindow.timezone)}), subject to the plan conditions below.`:
+    <p>${freeWindow?`${free.offers.length} verified plans offer free electricity during specified hours. One example is ${escapeHtml(freeWindow.start_local)}–${escapeHtml(freeWindow.end_local_exclusive)} (${escapeHtml(freeWindow.timezone)}), subject to the plan conditions below.`:
       free.state==="no_verified_offers"?"No verified free electricity hours are listed for this area.":"Verified free electricity hours are currently unavailable."}
+    Wholesale spot price now: <strong>${price}</strong> (AEMO).
     ${example?`For ${escapeHtml(example.network)} at postcode ${example.postcode}, the lowest single-rate estimate Elecz found is AUD ${escapeHtml(example.offers[0].annual_supply_cost_aud.toFixed(2))}/year including GST at 4,500 kWh/year.`:"Current single-rate offers are unavailable for the sampled networks."}</p>
     <p><a href="/data/au/${slug}.json">JSON data</a> · <a href="/au/compare/">Compare using your own postcode and usage</a></p>
-    <section><h2>Wholesale spot price</h2><p>${price}. ${auLink(spot.source,"AEMO source")} · Retrieved ${auTime(spot.checked_at,timezone)}.</p>
-    ${spot.upstream_timestamp?`<p>Upstream response timestamp: ${auTime(spot.upstream_timestamp,timezone)}.</p>`:""}
+    <section><h2>Wholesale electricity prices per kWh</h2><p>${price}. ${auLink(spot.source,"AEMO source")} · Retrieved ${auTime(spot.checked_at,timezone)}.</p>
+    ${spot.source_timestamp?`<p>Wholesale price recorded: ${auTime(spot.source_timestamp,timezone)}.</p>`:""}
     ${slug==="act"?"<p>ACT is priced in the NSW region of the National Electricity Market (AEMO region NSW1).</p>":""}
-    <p>${spot.price_c_kwh<0?"The wholesale spot price is negative. Your total price including network charges, GST and retailer margin may still be positive.":
+    <p>${spot.price_c_kwh<0?"The wholesale spot price is negative. Your total price including network charges, GST and retailer margin may still be positive. Free electricity hours depend on your retail plan.":
       "This wholesale price excludes network charges, GST and retailer margin."}</p></section>
-    <section><h2>Free electricity hours</h2><p>Free usage applies under the plan conditions. Daily supply charges and usage charges outside the free window still apply.</p>
+    <section><h2>Free electricity hours${schemes.length?` — ${schemes.join(" and ")}`:""}</h2><p>Free electricity hours differ from off-peak electricity times. Check your plan’s local hours, eligibility and usage caps. Free usage applies under the plan conditions. Daily supply charges and usage charges outside the free window still apply.</p>
     <p>List retrieved ${auTime(free.checked_at,timezone)}. ${auLink(free.source,"Plan data source")}</p>
     ${free.offers.length?free.offers.map(o=>auFreeHtml(o,timezone)).join(""):`<p>${free.state==="no_verified_offers"?"No verified offers are listed.":"Offer data is currently unavailable."}</p>`}</section>
-    <section><h2>Current single-rate offers by network</h2><p>Up to three of the lowest estimated annual costs Elecz found for each example postcode, at 4,500 kWh/year. Compare using your own address before switching. ${auLink(offers.source,"Plan data source")}</p>
+    <section><h2>Compare electricity plans by network</h2><p>Electricity deals below show up to three of the lowest estimated annual costs Elecz found for each example postcode, at 4,500 kWh/year. For an address in ${escapeHtml(AU_DATA_AREAS[slug].city)} or elsewhere in ${escapeHtml(name)}, check the retailer’s electricity rates, daily supply charge and eligibility using your own postcode. ${auLink(offers.source,"Plan data source")}</p>
     ${offers.networks.map(n=>auNetworkHtml(n,timezone)).join("")}</section>`,schema);
 }
 
