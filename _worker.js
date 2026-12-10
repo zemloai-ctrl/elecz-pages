@@ -844,8 +844,15 @@ function auAreaHtml(data, slug) {
   const price=spot.state==="available"?`${escapeHtml(spot.price_c_kwh)} AUD c/kWh`:"currently unavailable";
   const active=offers.networks.filter(n=>n.offers.length);
   const example=active[0], freeWindow=free.offers[0]?.free_import_window;
-  const title=`Free electricity in ${slug==="nsw"?"NSW":name} | Electricity prices & plans`;
-  const description=`Find verified free electricity hours in ${name}, check today's wholesale electricity prices per kWh and compare single-rate electricity plans by network.`;
+  const city = AU_DATA_AREAS[slug].city;
+  const regionLabel = ["nsw","act"].includes(slug) ? slug.toUpperCase() : name;
+  const spotRegion = spot.zone.slice(3) + "1";
+  const priceLed = slug === "tas" || slug === "act";
+  const title = priceLed ? `${regionLabel} Electricity Prices Today & Plans` :
+    `Free Electricity in ${regionLabel} | Electricity Prices & Plans`;
+  const description = priceLed ?
+    `Check today's AEMO ${spotRegion} wholesale electricity price for ${city} and compare single-rate electricity plans by network in ${regionLabel}.` :
+    `Find verified free electricity hours in ${city} and ${regionLabel}, check today's AEMO wholesale electricity prices per kWh and compare plans by network.`;
   const schemes = ["Solar Sharer","Midday Power Saver"].filter(scheme=>free.offers.some(o=>o.plan_name.toLowerCase().includes(scheme.toLowerCase())));
   const timestamps=[spot.checked_at,free.checked_at,...offers.networks.map(n=>n.checked_at)].filter(Boolean).sort();
   const schema=auDataset(slug);
@@ -856,15 +863,15 @@ function auAreaHtml(data, slug) {
     Wholesale spot price now: <strong>${price}</strong> (AEMO).
     ${example?`For ${escapeHtml(example.network)} at postcode ${example.postcode}, the lowest single-rate estimate Elecz found is AUD ${escapeHtml(example.offers[0].annual_supply_cost_aud.toFixed(2))}/year including GST at 4,500 kWh/year.`:"Current single-rate offers are unavailable for the sampled networks."}</p>
     <p><a href="/data/au/${slug}.json">JSON data</a> · <a href="/au/compare/">Compare using your own postcode and usage</a></p>
-    <section><h2>Wholesale electricity prices per kWh</h2><p>${price}. ${auLink(spot.source,"AEMO source")} · Retrieved ${auTime(spot.checked_at,timezone)}.</p>
+    <section><h2>${escapeHtml(city)} Electricity Spot Price Now – AEMO ${escapeHtml(spotRegion)}</h2><p>${price}. ${auLink(spot.source,"AEMO source")} · Retrieved ${auTime(spot.checked_at,timezone)}.</p>
     ${spot.source_timestamp?`<p>Wholesale price recorded: ${auTime(spot.source_timestamp,timezone)}.</p>`:""}
     ${slug==="act"?"<p>ACT is priced in the NSW region of the National Electricity Market (AEMO region NSW1).</p>":""}
     <p>${spot.price_c_kwh<0?"The wholesale spot price is negative. Your total price including network charges, GST and retailer margin may still be positive. Free electricity hours depend on your retail plan.":
       "This wholesale price excludes network charges, GST and retailer margin."}</p></section>
-    <section><h2>Free electricity hours${schemes.length?` — ${schemes.join(" and ")}`:""}</h2><p>Free electricity hours differ from off-peak electricity times. Check your plan’s local hours, eligibility and usage caps. Free usage applies under the plan conditions. Daily supply charges and usage charges outside the free window still apply.</p>
+    <section><h2>Free Electricity Hours in ${escapeHtml(city)} and ${escapeHtml(regionLabel)}${schemes.length?` — ${schemes.join(" and ")}`:""}</h2><p>Free electricity hours differ from off-peak electricity times. Check your plan’s local hours, eligibility and usage caps. Free usage applies under the plan conditions. Daily supply charges and usage charges outside the free window still apply.</p>
     <p>List retrieved ${auTime(free.checked_at,timezone)}. ${auLink(free.source,"Plan data source")}</p>
     ${free.offers.length?free.offers.map(o=>auFreeHtml(o,timezone)).join(""):`<p>${free.state==="no_verified_offers"?"No verified offers are listed.":"Offer data is currently unavailable."}</p>`}</section>
-    <section><h2>Compare electricity plans by network</h2><p>Electricity deals below show up to three of the lowest estimated annual costs Elecz found for each example postcode, at 4,500 kWh/year. For an address in ${escapeHtml(AU_DATA_AREAS[slug].city)} or elsewhere in ${escapeHtml(name)}, check the retailer’s electricity rates, daily supply charge and eligibility using your own postcode. ${auLink(offers.source,"Plan data source")}</p>
+    <section><h2>Current Electricity Deals in ${escapeHtml(regionLabel)}</h2><p>Electricity deals below show up to three of the lowest estimated annual costs Elecz found for each example postcode, at 4,500 kWh/year. For an address in ${escapeHtml(AU_DATA_AREAS[slug].city)} or elsewhere in ${escapeHtml(name)}, check the retailer’s electricity rates, daily supply charge and eligibility using your own postcode. ${auLink(offers.source,"Plan data source")}</p>
     ${offers.networks.map(n=>auNetworkHtml(n,timezone)).join("")}</section>`,schema);
 }
 
