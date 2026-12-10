@@ -677,7 +677,7 @@ async function auDataFetch(path, origin, render, ctx, limit, validate) {
     try {
       const response = await fetch(new Request(render + path, {
         headers:{Accept:"application/json", "X-Elecz-Source":"data-page"},
-        redirect:"manual", signal:AbortSignal.timeout(10000),
+        redirect:"manual", signal:AbortSignal.timeout(contract ? 20000 : 10000),
       }));
       if (!response.ok) throw Error("Upstream error");
       const received = Date.now();
