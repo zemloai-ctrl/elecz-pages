@@ -236,7 +236,7 @@ test("Victorian HTML preserves free-hour conditions, source and network offer li
 test("Australian stale spot and failed sources are shown without fabricated data",async t=>{
   const mock=install(t,{reply:req=>{
     if(new URL(req.url).pathname!=="/signal/spot")throw Error("upstream offline");
-    return auFixture(req,{age_seconds:901});
+    return auFixture(req,{age_seconds:2701});
   }});
   const data=await(await mock.request("/data/au/act.json")).json();
   assert.equal(data.spot.price_c_kwh,null);
@@ -245,4 +245,47 @@ test("Australian stale spot and failed sources are shown without fabricated data
   const html=await(await mock.request("/data/au/act/")).text();
   assert(html.includes("AEMO region NSW1"));
   assert(!html.includes("-1.25 AUD c/kWh"));
+});
+
+
+test("Australian contract misses run sequentially and concurrent pages do not start extra reads",async t=>{
+  let start, release;
+  const started=new Promise(resolve=>{start=resolve});
+  const blocked=new Promise(resolve=>{release=resolve});
+  let contracts=0;
+  const mock=install(t,{reply:async req=>{
+    if(new URL(req.url).pathname==="/signal/contract" && ++contracts===1){
+      start();
+      await blocked;
+    }
+    return auFixture(req);
+  }});
+  const vic=mock.request("/data/au/vic.json");
+  await started;
+  try {
+    const nsw=await(await mock.request("/data/au/nsw.json")).json();
+    assert.equal(contracts,1);
+    assert(nsw.offers.networks.every(n=>n.state==="unavailable"));
+    assert.equal(nsw.spot.state,"available");
+  } finally { release(); }
+  const data=await(await vic).json();
+  assert.equal(contracts,5);
+  assert(data.offers.networks.every(n=>n.state==="available"));
+  assert.deepEqual(mock.calls.filter(req=>new URL(req.url).pathname==="/signal/contract")
+    .map(req=>new URL(req.url).searchParams.get("postcode")),["3000","3220","3046","3840","3199"]);
+});
+
+test("Australian spot timestamp is derived from source age and HTTP Age, with a 2700 second limit",async t=>{
+  const mock=install(t,{reply:async req=>{
+    if(new URL(req.url).pathname!=="/signal/spot") return auFixture(req);
+    return new Response(JSON.stringify({...AU_SPOT,age_seconds:2695,timestamp:"2099-01-01T00:00:00Z"}),
+      {headers:{"Cache-Control":"public, max-age=300","Age":"5"}});
+  }});
+  const data=await(await mock.request("/data/au/act.json")).json();
+  assert.equal(data.spot.source_age_seconds,2700);
+  assert.equal(data.spot.source_timestamp,new Date(START-2700000).toISOString());
+  mock.at(START+1000);
+  const old=await(await mock.request("/data/au/act.json")).json();
+  assert.equal(old.spot.price_c_kwh,null);
+  assert.equal(old.spot.source_timestamp,null);
 });
