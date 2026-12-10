@@ -289,3 +289,20 @@ test("Australian spot timestamp is derived from source age and HTTP Age, with a 
   assert.equal(old.spot.price_c_kwh,null);
   assert.equal(old.spot.source_timestamp,null);
 });
+
+
+test("Tasmania and ACT titles describe prices and plans, while HTML explains missing free offers",async t=>{
+  const mock=install(t,{reply:auFixture});
+  for(const [slug,label,city,spot] of [
+    ["tas","Tasmania","Hobart","TAS1"],["act","ACT","Canberra","NSW1"],
+  ]){
+    const html=await(await mock.request("/data/au/"+slug+"/")).text();
+    const title=label+" Electricity Prices Today &amp; Plans";
+    assert(html.includes("<title>"+title+"</title>"));
+    assert(html.includes("<h1>"+title+"</h1>"));
+    assert.match(html,/<meta name="description" content="[^"]+wholesale electricity price[^"]+">/);
+    assert.doesNotMatch(html,/<meta name="description" content="[^"]*free electricity/i);
+    assert(html.includes(city+" Electricity Spot Price Now – AEMO "+spot));
+    assert(html.includes("No verified free electricity hours are listed for this area."));
+  }
+});
