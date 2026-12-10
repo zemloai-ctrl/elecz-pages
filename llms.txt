@@ -47,12 +47,12 @@ Elecz compares fixed-price and spot-price household electricity contracts using 
 - [Finnish browser comparison](https://elecz.com/fi/sahkosopimukset/)
 - [Finnish comparison methodology](https://elecz.com/fi/vertailuperiaatteet/)
 
-## Australia (NSW) electricity plan comparison
+## Australia electricity plan comparison
 
-Elecz compares eligible household electricity plans in New South Wales from public Australian Energy Regulator (Energy Made Easy) plan data. Use a four-digit NSW postcode and annual consumption in kWh. Estimates are annual supply costs in AUD including GST. Where several distributor options apply to a postcode and none is given, only plans eligible at identical prices for every listed option are compared. Other states are not yet covered.
+Elecz compares eligible household electricity plans in NSW, Victoria, Queensland, South Australia, Tasmania and the ACT from public Australian Energy Regulator (Energy Made Easy) plan data. Use a four-digit Australian postcode and annual consumption in kWh. Estimates are annual supply costs in AUD including GST. Where several distributor options apply to a postcode and none is given, only plans eligible at identical prices for every listed option are compared.
 
 - [Elecz Australia](https://elecz.com/au/)
-- [NSW browser comparison](https://elecz.com/au/compare/)
+- [Australian browser comparison](https://elecz.com/au/compare/)
 
 ## Italy electricity contract comparison
 
@@ -127,3 +127,15 @@ Mexico: MX-AGS, MX-MTY, MX-GDL, MX-PUE, MX-VER, MX-CHH, MX-HMO, MX-MID, MX-CUL, 
 - [/data/index.json](https://elecz.com/data/index.json)
 
 HTML and JSON use the same Core /signal/series response. Check status and last_successful_check_at. Prices exclude VAT, network charges and supplier margin. No redistribution license is asserted.
+
+## Australia electricity data for AI agents
+
+Current AEMO wholesale spot prices, verified free electricity hours and sampled single-rate electricity offers at 4,500 kWh/year by distribution network. ACT uses NSW1 for wholesale spot. Check plan conditions and availability using the customer's postcode.
+
+- [Australia data](https://elecz.com/data/au/) · [JSON catalogue](https://elecz.com/data/au/index.json)
+- [NSW](https://elecz.com/data/au/nsw/) · [JSON](https://elecz.com/data/au/nsw.json)
+- [VIC](https://elecz.com/data/au/vic/) · [JSON](https://elecz.com/data/au/vic.json)
+- [QLD](https://elecz.com/data/au/qld/) · [JSON](https://elecz.com/data/au/qld.json)
+- [SA](https://elecz.com/data/au/sa/) · [JSON](https://elecz.com/data/au/sa.json)
+- [TAS](https://elecz.com/data/au/tas/) · [JSON](https://elecz.com/data/au/tas.json)
+- [ACT](https://elecz.com/data/au/act/) · [JSON](https://elecz.com/data/au/act.json)
