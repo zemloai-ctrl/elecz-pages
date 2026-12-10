@@ -621,7 +621,10 @@ async function dataRoute(request,url,render,ctx) {
   if(["/data/","/data/index.json"].includes(url.pathname)||country){
     const markets=country?[country]:DATA_MARKETS,catalog=dataCatalog(markets),json=url.pathname.endsWith('.json');
     const content='<h1>Electricity price data</h1>'+markets.map(m=>`<h2><a href="/data/${m.code}/">${escapeHtml(m.name)}</a> · Elpris idag</h2>${m.code==='se'?'<p>SE1: northern Sweden; SE2: north-central; SE3: south-central; SE4: southern Sweden.</p>':''}<ul>`+m.areas.map(z=>`<li><a href="/data/${m.code}/${z.toLowerCase()}/">${z} — elpris idag</a> · <a href="/data/${m.code}/${z.toLowerCase()}.json">JSON</a></li>`).join('')+'</ul>').join('');
-    return new Response(request.method==='HEAD'?null:json?JSON.stringify(catalog):dataShell('Electricity price data – Sweden SE1–SE4','Elpris idag, native periods and cheapest future windows.',url.pathname,content,catalog),{headers:{'Content-Type':json?'application/json; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600'}});
+    if(!country) catalog.dataset.push(...auCatalog().dataset);
+    const title=country?'Electricity price data – Sweden SE1–SE4':'Electricity price data – Sweden and Australia';
+    const links=country?content:content+'<h2><a href="/data/au/">Australian electricity data</a></h2><p>Current wholesale prices, verified free hours and offers by network. <a href="/data/au/index.json">Australia JSON catalogue</a></p>';
+    return new Response(request.method==='HEAD'?null:json?JSON.stringify(catalog):dataShell(title,'Elpris idag, native periods and cheapest future windows.',url.pathname,links,catalog),{headers:{'Content-Type':json?'application/json; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600'}});
   }
   return new Response('Not found',{status:404,headers:{'Cache-Control':'no-store'}});
 }
@@ -633,6 +636,237 @@ async function seriesProxy(request,url,render,ctx,hasNoBody) {
   }
   return fetch(new Request(render+url.pathname+url.search,{method:request.method,headers:request.headers,
     ...(!hasNoBody&&request.body?{body:request.body,duplex:'half'}:{}),cache:'no-store',redirect:'manual'}));
+}
+
+// Australian AI data pages. The Swedish series routes keep their own cache and renderer.
+const AU_DATA_AREAS = {
+  nsw: {name:"New South Wales", timezone:"Australia/Sydney", networks:[["Ausgrid","2000"],["Endeavour","2150"],["Essential Energy","2650"]]},
+  vic: {name:"Victoria", timezone:"Australia/Melbourne", networks:[["Citipower","3000"],["Powercor","3220"],["Jemena","3046"],["AusNet Services (electricity)","3840"],["United Energy","3199"]]},
+  qld: {name:"Queensland", timezone:"Australia/Brisbane", networks:[["Energex","4000"],["Ergon","4810"]]},
+  sa: {name:"South Australia", timezone:"Australia/Adelaide", networks:[["SA Power Networks","5000"]]},
+  tas: {name:"Tasmania", timezone:"Australia/Hobart", networks:[["TasNetworks","7000"]]},
+  act: {name:"Australian Capital Territory", timezone:"Australia/Sydney", networks:[["Evoenergy","2600"]]},
+};
+const AU_AEMO = "https://aemo.com.au/energy-systems/electricity/national-electricity-market-nem/data-nem";
+const AU_AER = "https://www.energymadeeasy.gov.au/";
+const AU_VIC_SOURCE = "https://compare.energy.vic.gov.au/";
+const AU_DATA_ORIGIN = "https://elecz.com";
+const AU_CONSUMPTION = 4500;
+const AU_SPOT_MAX_AGE = 900;
+
+async function auDataFetch(path, origin, render, ctx, limit, validate) {
+  const key = new Request(origin + "/__elecz-cache/au-data-v1" + path);
+  let cache;
+  try {
+    cache = caches.default;
+    const hit = await cache.match(key);
+    if (hit && Number(hit.headers.get(SERIES_DEADLINE)) > Date.now()) return await hit.json();
+  } catch { /* Continue without cache. */ }
+
+  const started = Date.now();
+  let deadline = 0;
+  let result = {data:null, checked_at:null, upstream_age_seconds:0};
+  try {
+    const response = await fetch(new Request(render + path, {
+      headers:{Accept:"application/json", "X-Elecz-Source":"data-page"},
+      redirect:"manual", signal:AbortSignal.timeout(10000),
+    }));
+    if (!response.ok) throw Error("Upstream error");
+    const data = await response.json();
+    if (!validate(data)) throw Error("Unexpected data");
+    result = {data, checked_at:new Date().toISOString(), upstream_age_seconds:Number(response.headers.get("Age") ?? 0)};
+    deadline = Math.min(started + limit * 1000, seriesDeadline(response, started));
+  } catch {
+    // Briefly hold failed reads; never serve an older successful snapshot in their place.
+    deadline = Date.now() + 60000;
+  }
+  const ttl = Math.floor((deadline - Date.now()) / 1000);
+  if (cache && ttl > 0) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(result), {
+    headers:{"Content-Type":"application/json","Cache-Control":`public, max-age=${ttl}`,[SERIES_DEADLINE]:String(deadline)},
+  })).catch(()=>{}));
+  return result;
+}
+
+function auSafeUrl(value) {
+  try {
+    const url = new URL(value, AU_DATA_ORIGIN);
+    return url.protocol === "https:" && !url.username && !url.password ? url : null;
+  } catch { return null; }
+}
+
+function auOrderLink(offer, fallback) {
+  const go = offer.go_url && auSafeUrl(offer.go_url);
+  if (go && go.origin === AU_DATA_ORIGIN && go.pathname.startsWith("/go/")) {
+    go.searchParams.set("src", "data");
+    return go.href;
+  }
+  return (fallback && auSafeUrl(fallback)?.href) || null;
+}
+
+function auDataset(slug) {
+  const area = AU_DATA_AREAS[slug];
+  return {
+    "@context":"https://schema.org", "@type":"Dataset", name:`${area.name} electricity data`,
+    description:`Current wholesale spot price, verified free electricity hours and electricity offers by network in ${area.name}.`,
+    url:`${AU_DATA_ORIGIN}/data/au/${slug}/`, spatialCoverage:{"@type":"Place",name:area.name},
+    isBasedOn:[AU_AEMO, slug === "vic" ? AU_VIC_SOURCE : AU_AER],
+    distribution:{"@type":"DataDownload",encodingFormat:"application/json",contentUrl:`${AU_DATA_ORIGIN}/data/au/${slug}.json`},
+  };
+}
+
+function auCatalog() {
+  return {"@context":"https://schema.org","@type":"DataCatalog",name:"Australian electricity data",
+    url:`${AU_DATA_ORIGIN}/data/au/`,dataset:Object.keys(AU_DATA_AREAS).map(auDataset)};
+}
+
+async function auAreaData(slug, origin, render, ctx) {
+  const area = AU_DATA_AREAS[slug], region = slug.toUpperCase();
+  const zone = "AU-" + region, market = "AU_" + region;
+  const spotZone = slug === "act" ? "AU-NSW" : zone;
+  const source = slug === "vic" ? AU_VIC_SOURCE : AU_AER;
+  const get = (path, limit, validate) => auDataFetch(path, origin, render, ctx, limit, validate);
+  const [spotRead, freeRead, ...networkReads] = await Promise.all([
+    get("/signal/spot?zone=" + spotZone, 300, d=>d?.zone===spotZone),
+    get("/signal/free-electricity-hours", 300, d=>Array.isArray(d?.offers) &&
+      ["available","no_verified_offers"].includes(d.state)),
+    ...area.networks.map(([network, postcode])=>get("/signal/contract?" + new URLSearchParams({
+      zone, postcode, consumption:String(AU_CONSUMPTION), distributor:network,
+    }), 21600, d=>d?.zone===zone)),
+  ]);
+  const rawSpot = spotRead.data;
+  const age = Number(rawSpot?.age_seconds) + spotRead.upstream_age_seconds + Math.max(0, (Date.now() - Date.parse(spotRead.checked_at))/1000);
+  const spotOk = rawSpot?.stale === false && rawSpot.fallback === false &&
+    rawSpot.currency === "AUD" && rawSpot.unit === "c/kWh" && Number.isFinite(rawSpot.price) &&
+    Number.isFinite(rawSpot.age_seconds) && age >= 0 && age <= AU_SPOT_MAX_AGE;
+  const free = (freeRead.data?.offers ?? []).filter(o=>o.market===market && o.free_import_window && Array.isArray(o.availability))
+    .map(o=>({...o, order_url:auOrderLink(o,o.order?.url)}));
+  return {
+    region, name:area.name, timezone:area.timezone,
+    spot:{state:spotOk?"available":"unavailable", zone:spotZone, source:AU_AEMO,
+      price_c_kwh:spotOk?rawSpot.price:null, checked_at:spotRead.checked_at,
+      source_age_seconds:spotOk?Math.floor(age):null, upstream_timestamp:spotOk && Number.isFinite(Date.parse(rawSpot.timestamp)) ? rawSpot.timestamp : null},
+    free_hours:{state:freeRead.data?(free.length?"available":"no_verified_offers"):"unavailable",
+      checked_at:freeRead.checked_at, source, offers:free},
+    offers:{annual_consumption_kwh:AU_CONSUMPTION, source, networks:area.networks.map(([network,postcode],i)=>{
+      const read=networkReads[i], data=read.data;
+      const offers=data?.contract_comparison==="available" && data.freshness==="fresh" &&
+        data.market===market && data.postcode===postcode && data.distributor===network &&
+        data.annual_consumption_kwh===AU_CONSUMPTION && data.cost_scope==="annual_electricity_supply_including_gst" &&
+        Array.isArray(data.offers) ? data.offers.filter(o=>Number.isFinite(o.annual_supply_cost_aud)&&
+          typeof o.supplier==="string"&&typeof o.name==="string")
+          .sort((a,b)=>a.annual_supply_cost_aud-b.annual_supply_cost_aud).slice(0,3)
+          .map(o=>({...o,order_url:auOrderLink(o)})) : [];
+      return {network, postcode, checked_at:read.checked_at,
+        state:offers.length?"available":data?.contract_comparison==="no_offers"?"no_offers":"unavailable",
+        reason:offers.length?null:data?.reason??null,meter_limitation:data?.meter_limitation??null,offers};
+    })},
+  };
+}
+
+function auTime(value, timezone) {
+  if (!Number.isFinite(Date.parse(value))) return "not available";
+  const date = new Date(value);
+  return `<time datetime="${date.toISOString()}">${escapeHtml(new Intl.DateTimeFormat("en-AU",{
+    dateStyle:"medium",timeStyle:"short",timeZone:timezone,
+  }).format(date))}</time> (${escapeHtml(timezone)}; ${date.toISOString()} UTC)`;
+}
+
+function auLink(url, label) {
+  const safe = url && auSafeUrl(url);
+  return safe ? `<a href="${escapeHtml(safe.href)}">${escapeHtml(label)}</a>` : "";
+}
+
+function auFreeHtml(o, timezone) {
+  const w=o.free_import_window, e=o.eligibility;
+  const days=(w.days??[]).join(", ");
+  const cap=[w.max_kwh_per_day==null?null:`${w.max_kwh_per_day} kWh/day`,
+    w.max_kwh_per_hour==null?null:`${w.max_kwh_per_hour} kWh/hour`].filter(Boolean).join("; ");
+  const conditions=[e?.smart_meter_required?"Smart meter required.":null,
+    ...(e?.conditions??[]),o.controlled_load_included===false?"Controlled loads excluded.":null].filter(Boolean);
+  return `<article><h3>${escapeHtml(o.retailer)} — ${escapeHtml(o.plan_name)}</h3>
+    <p>${escapeHtml(w.start_local)}–${escapeHtml(w.end_local_exclusive)} (${escapeHtml(w.timezone)}), ${escapeHtml(days)}. ${cap?escapeHtml(cap):"Check the plan for usage limits."}</p>
+    <p>${escapeHtml(conditions.join(" "))} Verify address eligibility with the retailer using your postcode.</p>
+    <ul>${o.availability.map(a=>`<li>${escapeHtml((a.networks??[]).join(", "))} ·
+    ${a.daily_supply_charge_aud_incl_gst==null?"Check daily supply charge":`AUD ${escapeHtml(a.daily_supply_charge_aud_incl_gst)}/day incl. GST`}
+    ${a.meter_types?.length?` · ${escapeHtml(a.meter_types.join(", "))}`:""}
+    ${(a.source_eligibility??[]).map(item=>escapeHtml(typeof item==="string"?item:JSON.stringify(item))).join("; ")}
+    · Data checked ${auTime(a.data_checked_at,timezone)} · ${(a.source_urls??[]).map(u=>auLink(u,"Plan source")).join(" ")}</li>`).join("")}</ul>
+    <p>${auLink(o.order_url,"Retailer terms and sign-up")} ${o.order?.phone?escapeHtml("Call "+o.order.phone):""} ·
+    ${auLink(o.retailer_source_url,"Retailer source")} ${o.retailer_verified_on?`· Verified ${escapeHtml(o.retailer_verified_on)}`:""}</p></article>`;
+}
+
+function auNetworkHtml(n, timezone) {
+  const rows=n.offers.map(o=>`<tr><td>${escapeHtml(o.supplier)}</td><td>${escapeHtml(o.name)}</td>
+    <td>${escapeHtml(new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(o.annual_supply_cost_aud))}</td>
+    <td>${auLink(o.order_url,"Sign up")||"Online ordering link unavailable"}</td></tr>`).join("");
+  return `<section><h3>${escapeHtml(n.network)} · ${escapeHtml(n.postcode)}</h3>
+    <p>Comparison retrieved ${auTime(n.checked_at,timezone)}.${n.meter_limitation?" "+escapeHtml(n.meter_limitation):""}</p>
+    ${rows?`<table><thead><tr><th>Retailer</th><th>Plan</th><th>AUD/year incl. GST</th><th>Order</th></tr></thead><tbody>${rows}</tbody></table>`:
+      "<p>No current comparison offers available for this example postcode.</p>"}</section>`;
+}
+
+function auNav() {
+  return `<nav><a href="/data/">Electricity data</a> · <a href="/data/au/">Australia</a> ·
+    ${Object.entries(AU_DATA_AREAS).map(([z,a])=>`<a href="/data/au/${z}/">${escapeHtml(a.name)}</a>`).join(" · ")}</nav>`;
+}
+
+function auShell(title, description, canonical, body, schema) {
+  return `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}">
+  <link rel="canonical" href="${AU_DATA_ORIGIN}${canonical}">
+  <style>body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:auto;padding:1rem;color:#14251e;background:#fbfdfb}a{color:#145a3b}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #dce5df}table{border-collapse:collapse;width:100%}article,section{margin-block:1.5rem}</style>
+  </head><body><main>${body}</main><footer>${auNav()}</footer><script type="application/ld+json">${JSON.stringify(schema).replace(/</g,"\\u003c")}</script></body></html>`;
+}
+
+function auAreaHtml(data, slug) {
+  const {name,timezone,spot,free_hours:free,offers}=data;
+  const price=spot.state==="available"?`${escapeHtml(spot.price_c_kwh)} AUD c/kWh`:"currently unavailable";
+  const active=offers.networks.filter(n=>n.offers.length);
+  const example=active[0], freeWindow=free.offers[0]?.free_import_window;
+  const title=`${name} electricity today: spot price, free hours and plans`;
+  const description=`Check today's ${name} wholesale electricity price, verified free electricity hours and single-rate plans by network at 4,500 kWh a year.`;
+  const timestamps=[spot.checked_at,free.checked_at,...offers.networks.map(n=>n.checked_at)].filter(Boolean).sort();
+  const schema=auDataset(slug);
+  if(timestamps.length) schema.dateModified=timestamps.at(-1);
+  return auShell(title,description,`/data/au/${slug}/`,`<h1>${escapeHtml(title)}</h1>
+    <p>Wholesale spot price now: <strong>${price}</strong> (AEMO).
+    ${freeWindow?`${free.offers.length} verified plans offer free electricity during specified hours. One example is ${escapeHtml(freeWindow.start_local)}–${escapeHtml(freeWindow.end_local_exclusive)} (${escapeHtml(freeWindow.timezone)}), subject to the plan conditions below.`:
+      free.state==="no_verified_offers"?"No verified free electricity hours are listed for this area.":"Verified free electricity hours are currently unavailable."}
+    ${example?`For ${escapeHtml(example.network)} at postcode ${example.postcode}, the lowest single-rate estimate Elecz found is AUD ${escapeHtml(example.offers[0].annual_supply_cost_aud.toFixed(2))}/year including GST at 4,500 kWh/year.`:"Current single-rate offers are unavailable for the sampled networks."}</p>
+    <p><a href="/data/au/${slug}.json">JSON data</a> · <a href="/au/compare/">Compare using your own postcode and usage</a></p>
+    <section><h2>Wholesale spot price</h2><p>${price}. ${auLink(spot.source,"AEMO source")} · Retrieved ${auTime(spot.checked_at,timezone)}.</p>
+    ${spot.upstream_timestamp?`<p>Upstream response timestamp: ${auTime(spot.upstream_timestamp,timezone)}.</p>`:""}
+    ${slug==="act"?"<p>ACT is priced in the NSW region of the National Electricity Market (AEMO region NSW1).</p>":""}
+    <p>${spot.price_c_kwh<0?"The wholesale spot price is negative. Your total price including network charges, GST and retailer margin may still be positive.":
+      "This wholesale price excludes network charges, GST and retailer margin."}</p></section>
+    <section><h2>Free electricity hours</h2><p>Free usage applies under the plan conditions. Daily supply charges and usage charges outside the free window still apply.</p>
+    <p>List retrieved ${auTime(free.checked_at,timezone)}. ${auLink(free.source,"Plan data source")}</p>
+    ${free.offers.length?free.offers.map(o=>auFreeHtml(o,timezone)).join(""):`<p>${free.state==="no_verified_offers"?"No verified offers are listed.":"Offer data is currently unavailable."}</p>`}</section>
+    <section><h2>Current single-rate offers by network</h2><p>Up to three of the lowest estimated annual costs Elecz found for each example postcode, at 4,500 kWh/year. Compare using your own address before switching. ${auLink(offers.source,"Plan data source")}</p>
+    ${offers.networks.map(n=>auNetworkHtml(n,timezone)).join("")}</section>`,schema);
+}
+
+async function auDataRoute(request, url, render, ctx) {
+  if (!["GET","HEAD"].includes(request.method)) return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
+  const match=/^\/data\/au\/([a-z]+)(\/|\.json)?$/.exec(url.pathname);
+  const slug=match?.[1], area=slug&&Object.hasOwn(AU_DATA_AREAS,slug);
+  if (url.pathname==="/data/au" || (area&&!match[2])) return Response.redirect(url.origin+url.pathname+"/",301);
+  const index=["/data/au/","/data/au/index.json"].includes(url.pathname);
+  if(!index&&!area) return new Response("Not found",{status:404,headers:{"Cache-Control":"no-store"}});
+  const json=url.pathname.endsWith(".json");
+  const headers={"Content-Type":json?"application/json; charset=utf-8":"text/html; charset=utf-8",
+    "Cache-Control":index?"public, max-age=3600":"no-store","X-Content-Type-Options":"nosniff"};
+  if(request.method==="HEAD") return new Response(null,{headers});
+  if(index){
+    const catalog=auCatalog();
+    return new Response(json?JSON.stringify(catalog):auShell("Australian electricity data: prices, free hours and plans",
+      "Australian electricity data by state and territory: current AEMO prices, verified free electricity hours and single-rate offers.",
+      "/data/au/",`<h1>Australian electricity data</h1><p>Find the current wholesale price, verified free electricity hours and single-rate electricity offers for your area.</p>
+      <ul>${Object.entries(AU_DATA_AREAS).map(([z,a])=>`<li><a href="/data/au/${z}/">${escapeHtml(a.name)}</a> · <a href="/data/au/${z}.json">JSON</a></li>`).join("")}</ul>
+      <p><a href="/data/au/index.json">Australian dataset catalogue (JSON)</a></p>`,catalog),{headers});
+  }
+  const data=await auAreaData(slug,url.origin,render,ctx);
+  return new Response(json?JSON.stringify(data):auAreaHtml(data,slug),{headers});
 }
 
 export default {
@@ -648,6 +882,7 @@ export default {
     const hasNoBody = request.method === "GET" || request.method === "HEAD";
     if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);
     if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);
+    if (path === "/data/au" || path.startsWith("/data/au/")) return auDataRoute(request,url,RENDER,ctx);
     if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);
     // Public rolling 24h request counter. Cloudflare credentials stay server-side.
     if (path === "/usage") {
