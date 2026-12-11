@@ -184,17 +184,23 @@ const AU_FREE = {state:"available",offers:[{market:"AU_VIC",retailer:"Example Re
 
 function auFixture(req, spotOverrides={}) {
   const u=new URL(req.url),zone=u.searchParams.get("zone");
-  assert.equal(req.headers.get("X-Elecz-Source"),"data-page");
+  if(u.pathname!=="/signal/au-data-offers") assert.equal(req.headers.get("X-Elecz-Source"),"data-page");
   let value;
   if(u.pathname==="/signal/spot") value={...AU_SPOT,zone,...spotOverrides};
   else if(u.pathname==="/signal/free-electricity-hours") value=AU_FREE;
-  else if(u.pathname==="/signal/contract") {
-    assert.equal(u.searchParams.get("consumption"),"4500");
-    value={zone,market:zone.replace("-","_"),annual_consumption_kwh:4500,
-      contract_comparison:"available",freshness:"fresh",cost_scope:"annual_electricity_supply_including_gst",
-      postcode:u.searchParams.get("postcode"),distributor:u.searchParams.get("distributor"),
-      offers:[1600,1300,1400,1500].map(cost=>({supplier:"Example",name:"Plan "+cost,annual_supply_cost_aud:cost,
-        go_url:"https://elecz.com/go/example?offer_id=one&src=rest"}))};
+  else if(u.pathname==="/signal/au-data-offers") {
+    assert.equal(req.cache,"no-store");
+    value={schema_version:1,state:"available",fresh_until:new Date(START+86400000).toISOString(),
+      checked_at:new Date(START).toISOString(),annual_consumption_kwh:4500,
+      profiles:[
+        ["NSW","Ausgrid","2000"],["NSW","Endeavour","2150"],["NSW","Essential Energy","2650"],
+        ["VIC","Citipower","3000"],["VIC","Powercor","3220"],["VIC","Jemena","3046"],
+        ["VIC","AusNet Services (electricity)","3840"],["VIC","United Energy","3199"],
+        ["QLD","Energex","4000"],["QLD","Ergon","4810"],["SA","SA Power Networks","5000"],
+        ["TAS","TasNetworks","7000"],["ACT","Evoenergy","2600"],
+      ].map(([market,network,postcode])=>({market:"AU_"+market,network,postcode,
+        offers:[1300,1400,1500].map(cost=>({supplier:"Example",name:"Plan "+cost,annual_supply_cost_aud:cost,
+          valid_until:new Date(START+3600000).toISOString(),go_url:"https://elecz.com/go/example?offer_id=one&src=rest"}))}))};
   } else throw Error("Unexpected route");
   return new Response(JSON.stringify(value),{headers:{"Cache-Control":"public, max-age=300"}});
 }
@@ -218,7 +224,8 @@ test("Australian catalog and all six HTML and JSON routes are discoverable",asyn
     assert(page.includes('"@type":"Dataset"'));
     assert(!page.includes("<script src"));
   }
-  assert(mock.calls.some(req=>new URL(req.url).searchParams.get("zone")==="AU-ACT"));
+  assert.equal(mock.calls.filter(req=>new URL(req.url).pathname==="/signal/au-data-offers").length,12);
+  assert(!mock.calls.some(req=>new URL(req.url).pathname==="/signal/contract"));
   assert(!mock.calls.some(req=>new URL(req.url).pathname==="/signal/spot"&&new URL(req.url).searchParams.get("zone")==="AU-ACT"));
   assert.equal(mock.calls.filter(req=>new URL(req.url).pathname==="/signal/free-electricity-hours").length,1);
 });
@@ -247,33 +254,6 @@ test("Australian stale spot and failed sources are shown without fabricated data
   assert(!html.includes("-1.25 AUD c/kWh"));
 });
 
-
-test("Australian contract misses run sequentially and concurrent pages do not start extra reads",async t=>{
-  let start, release;
-  const started=new Promise(resolve=>{start=resolve});
-  const blocked=new Promise(resolve=>{release=resolve});
-  let contracts=0;
-  const mock=install(t,{reply:async req=>{
-    if(new URL(req.url).pathname==="/signal/contract" && ++contracts===1){
-      start();
-      await blocked;
-    }
-    return auFixture(req);
-  }});
-  const vic=mock.request("/data/au/vic.json");
-  await started;
-  try {
-    const nsw=await(await mock.request("/data/au/nsw.json")).json();
-    assert.equal(contracts,1);
-    assert(nsw.offers.networks.every(n=>n.state==="unavailable"));
-    assert.equal(nsw.spot.state,"available");
-  } finally { release(); }
-  const data=await(await vic).json();
-  assert.equal(contracts,5);
-  assert(data.offers.networks.every(n=>n.state==="available"));
-  assert.deepEqual(mock.calls.filter(req=>new URL(req.url).pathname==="/signal/contract")
-    .map(req=>new URL(req.url).searchParams.get("postcode")),["3000","3220","3046","3840","3199"]);
-});
 
 test("Australian spot timestamp is derived from source age and HTTP Age, with a 2700 second limit",async t=>{
   const mock=install(t,{reply:async req=>{
@@ -308,42 +288,20 @@ test("Tasmania and ACT titles describe prices and plans, while HTML explains mis
 });
 
 
-test("Australian Contracts accepts a 12-second response before starting the next network",async t=>{
-  const budgets=new WeakMap();
-  t.mock.method(AbortSignal,"timeout",ms=>{
-    const signal=new AbortController().signal;
-    budgets.set(signal,ms);
-    return signal;
-  });
-  const requestBudgets=[];
-  const NativeRequest=globalThis.Request;
-  t.mock.method(globalThis,"Request",function(input,init){
-    const req=new NativeRequest(input,init);
-    if(init?.signal) requestBudgets.push([req,budgets.get(init.signal)]);
-    return req;
-  });
-  const completed=[];
-  let active=0, now=START;
-  const mock=install(t,{reply:async req=>{
-    const url=new URL(req.url);
-    const budget=requestBudgets.find(([request])=>request===req)?.[1];
-    if(url.pathname!=="/signal/contract"){
-      assert.equal(budget,10000);
-      return auFixture(req);
-    }
-    assert.equal(++active,1);
-    try {
-      await Promise.resolve();
-      const elapsed=12000;
-      now+=elapsed;
-      mock.at(now);
-      if(elapsed>=budget) throw new DOMException("Timed out","TimeoutError");
-      assert.equal(budget,20000);
-      completed.push(url.searchParams.get("postcode"));
-      return auFixture(req);
-    } finally { active--; }
-  }});
+test("Australian HTML and JSON use the same public sample plans and recheck expiry",async t=>{
+  const mock=install(t,{reply:auFixture});
+  const html=await(await mock.request("/data/au/vic/")).text();
   const data=await(await mock.request("/data/au/vic.json")).json();
-  assert.deepEqual(completed,["3000","3220","3046","3840","3199"]);
-  assert(data.offers.networks.every(n=>n.state==="available"));
+  assert.equal(data.offers.networks.length,5);
+  for(const network of data.offers.networks) {
+    assert(html.includes(network.postcode));
+    for(const offer of network.offers) assert(html.includes(offer.name));
+  }
+  mock.at(START+3600001);
+  const expired=await(await mock.request("/data/au/vic.json")).json();
+  assert(expired.offers.networks.every(n=>n.state==="no_offers"));
+  mock.at(START+86400001);
+  const stale=await(await mock.request("/data/au/vic.json")).json();
+  assert(stale.offers.networks.every(n=>n.state==="unavailable"));
+  assert(!mock.calls.some(req=>new URL(req.url).pathname==="/signal/contract"));
 });
