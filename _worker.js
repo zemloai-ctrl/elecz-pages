@@ -653,8 +653,6 @@ const AU_VIC_SOURCE = "https://compare.energy.vic.gov.au/";
 const AU_DATA_ORIGIN = "https://elecz.com";
 const AU_CONSUMPTION = 4500;
 const AU_SPOT_MAX_AGE = 2700;
-// Cache hits remain available while one Contracts miss is running in this isolate.
-let auContractMissInFlight = false;
 
 async function auDataFetch(path, origin, render, ctx, limit, validate) {
   const key = new Request(origin + "/__elecz-cache/au-data-v1" + path);
@@ -665,42 +663,47 @@ async function auDataFetch(path, origin, render, ctx, limit, validate) {
     if (hit && Number(hit.headers.get(SERIES_DEADLINE)) > Date.now()) return await hit.json();
   } catch { /* Continue without cache. */ }
 
-  const contract = path.startsWith("/signal/contract?");
   let result = {data:null, checked_at:null, upstream_age_seconds:0};
-  // Avoid waiting on another request's I/O. A concurrent miss can use the
-  // cache once filled; this response can still show spot and free hours.
-  if (contract && auContractMissInFlight) return result;
-  if (contract) auContractMissInFlight = true;
+  const started = Date.now();
+  let deadline = 0;
   try {
-    const started = Date.now();
-    let deadline = 0;
-    try {
-      const response = await fetch(new Request(render + path, {
-        headers:{Accept:"application/json", "X-Elecz-Source":"data-page"},
-        redirect:"manual", signal:AbortSignal.timeout(contract ? 20000 : 10000),
-      }));
-      if (!response.ok) throw Error("Upstream error");
-      const received = Date.now();
-      const data = await response.json();
-      if (!validate(data)) throw Error("Unexpected data");
-      result = {data, checked_at:new Date(received).toISOString(), upstream_age_seconds:Number(response.headers.get("Age") ?? 0)};
-      deadline = Math.min(started + limit * 1000, seriesDeadline(response, started));
-    } catch {
-      // Briefly hold failed reads; never serve an older successful snapshot in their place.
-      deadline = Date.now() + 60000;
-    }
-    const ttl = Math.floor((deadline - Date.now()) / 1000);
-    if (cache && ttl > 0) {
-      const write = cache.put(key, new Response(JSON.stringify(result), {
-        headers:{"Content-Type":"application/json","Cache-Control":`public, max-age=${ttl}`,[SERIES_DEADLINE]:String(deadline)},
-      })).catch(()=>{});
-      if (contract) await write;
-      else ctx.waitUntil(write);
-    }
-    return result;
-  } finally {
-    if (contract) auContractMissInFlight = false;
+    const response = await fetch(new Request(render + path, {
+      headers:{Accept:"application/json", "X-Elecz-Source":"data-page"},
+      redirect:"manual", signal:AbortSignal.timeout(10000),
+    }));
+    if (!response.ok) throw Error("Upstream error");
+    const received = Date.now();
+    const data = await response.json();
+    if (!validate(data)) throw Error("Unexpected data");
+    result = {data, checked_at:new Date(received).toISOString(), upstream_age_seconds:Number(response.headers.get("Age") ?? 0)};
+    deadline = Math.min(started + limit * 1000, seriesDeadline(response, started));
+  } catch {
+    // Briefly hold failed reads; never serve an older successful snapshot in their place.
+    deadline = Date.now() + 60000;
   }
+  const ttl = Math.floor((deadline - Date.now()) / 1000);
+  if (cache && ttl > 0) {
+    const write = cache.put(key, new Response(JSON.stringify(result), {
+      headers:{"Content-Type":"application/json","Cache-Control":`public, max-age=${ttl}`,[SERIES_DEADLINE]:String(deadline)},
+    })).catch(()=>{});
+    ctx.waitUntil(write);
+  }
+  return result;
+}
+
+async function auDataOfferPackage(render) {
+  try {
+    const response = await fetch(new Request(render + "/signal/au-data-offers", {
+      headers:{Accept:"application/json"}, cache:"no-store", redirect:"manual",
+      signal:AbortSignal.timeout(6000),
+    }));
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (data?.state === "available" && data.schema_version === 1 &&
+        data.annual_consumption_kwh === AU_CONSUMPTION && Array.isArray(data.profiles) &&
+        Date.parse(data.fresh_until) > Date.now()) return data;
+  } catch { /* Leave offers unavailable without falling back to comparison. */ }
+  return null;
 }
 
 function auSafeUrl(value) {
@@ -741,18 +744,12 @@ async function auAreaData(slug, origin, render, ctx) {
   const spotZone = slug === "act" ? "AU-NSW" : zone;
   const source = slug === "vic" ? AU_VIC_SOURCE : AU_AER;
   const get = (path, limit, validate) => auDataFetch(path, origin, render, ctx, limit, validate);
-  const spotAndFree = Promise.all([
+  const [spotRead, freeRead, offerPackage] = await Promise.all([
     get("/signal/spot?zone=" + spotZone, 300, d=>d?.zone===spotZone),
     get("/signal/free-electricity-hours", 300, d=>Array.isArray(d?.offers) &&
       ["available","no_verified_offers"].includes(d.state)),
+    auDataOfferPackage(render),
   ]);
-  const networkReads = [];
-  for (const [network, postcode] of area.networks) {
-    networkReads.push(await get("/signal/contract?" + new URLSearchParams({
-      zone, postcode, consumption:String(AU_CONSUMPTION), distributor:network,
-    }), 21600, d=>d?.zone===zone));
-  }
-  const [spotRead, freeRead] = await spotAndFree;
   const rawSpot = spotRead.data;
   const sourceTime = Date.parse(spotRead.checked_at) - (Number(rawSpot?.age_seconds) + spotRead.upstream_age_seconds) * 1000;
   const age = (Date.now() - sourceTime) / 1000;
@@ -768,18 +765,15 @@ async function auAreaData(slug, origin, render, ctx) {
       source_age_seconds:spotOk?Math.floor(age):null, source_timestamp:spotOk?new Date(sourceTime).toISOString():null},
     free_hours:{state:freeRead.data?(free.length?"available":"no_verified_offers"):"unavailable",
       checked_at:freeRead.checked_at, source, offers:free},
-    offers:{annual_consumption_kwh:AU_CONSUMPTION, source, networks:area.networks.map(([network,postcode],i)=>{
-      const read=networkReads[i], data=read.data;
-      const offers=data?.contract_comparison==="available" && data.freshness==="fresh" &&
-        data.market===market && data.postcode===postcode && data.distributor===network &&
-        data.annual_consumption_kwh===AU_CONSUMPTION && data.cost_scope==="annual_electricity_supply_including_gst" &&
-        Array.isArray(data.offers) ? data.offers.filter(o=>Number.isFinite(o.annual_supply_cost_aud)&&
-          typeof o.supplier==="string"&&typeof o.name==="string")
-          .sort((a,b)=>a.annual_supply_cost_aud-b.annual_supply_cost_aud).slice(0,3)
-          .map(o=>({...o,order_url:auOrderLink(o)})) : [];
-      return {network, postcode, checked_at:read.checked_at,
-        state:offers.length?"available":data?.contract_comparison==="no_offers"?"no_offers":"unavailable",
-        reason:offers.length?null:data?.reason??null,meter_limitation:data?.meter_limitation??null,offers};
+    offers:{annual_consumption_kwh:AU_CONSUMPTION, source, networks:area.networks.map(([network,postcode])=>{
+      const profile = offerPackage?.profiles.find(p=>p.market===market && p.network===network && p.postcode===postcode);
+      const offers = Array.isArray(profile?.offers) ? profile.offers
+        .filter(o=>Number.isFinite(o.annual_supply_cost_aud) && typeof o.supplier==="string" &&
+          typeof o.name==="string" && Date.parse(o.valid_until)>Date.now())
+        .slice(0,3).map(o=>({...o,order_url:auOrderLink(o)})) : [];
+      return {network, postcode, checked_at:profile?offerPackage.checked_at:null,
+        state:offers.length?"available":profile?"no_offers":"unavailable",
+        reason:null,meter_limitation:profile?.meter_limitation??null,offers};
     })},
   };
 }
@@ -821,7 +815,7 @@ function auNetworkHtml(n, timezone) {
     <td>${escapeHtml(new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(o.annual_supply_cost_aud))}</td>
     <td>${auLink(o.order_url,"Sign up")||"Online ordering link unavailable"}</td></tr>`).join("");
   return `<section><h3>${escapeHtml(n.network)} · ${escapeHtml(n.postcode)}</h3>
-    <p>Comparison retrieved ${auTime(n.checked_at,timezone)}.${n.meter_limitation?" "+escapeHtml(n.meter_limitation):""}</p>
+    <p>Comparison checked ${auTime(n.checked_at,timezone)}.${n.meter_limitation?" "+escapeHtml(n.meter_limitation):""}</p>
     ${rows?`<table><thead><tr><th>Retailer</th><th>Plan</th><th>AUD/year incl. GST</th><th>Order</th></tr></thead><tbody>${rows}</tbody></table>`:
       "<p>No current comparison offers available for this example postcode.</p>"}</section>`;
 }
