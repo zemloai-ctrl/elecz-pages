@@ -584,8 +584,8 @@ function dataDataset(area,market=DATA_MARKETS.find(m=>m.areas.includes(area))) {
     spatialCoverage:{"@type":"Place",name:`${market.name} ${area}`},creator:{"@type":"Organization",name:"Elecz",url:"https://elecz.com/"},
     isBasedOn:"https://transparency.entsoe.eu/",license:"https://elecz.com/terms/",distribution:{"@type":"DataDownload",encodingFormat:"application/json",contentUrl:url+".json"}};
 }
-function dataCatalog(markets=DATA_MARKETS){return {"@context":"https://schema.org","@type":"DataCatalog",name:"Elecz electricity price data",
-  url:"https://elecz.com/data/",dataset:markets.flatMap(m=>m.areas.map(z=>dataDataset(z,m)))};}
+function dataCatalog(markets=DATA_MARKETS){return {"@context":"https://schema.org","@type":"DataCatalog","license":"https://elecz.com/terms/",name:"Elecz electricity price data",
+  url:"https://elecz.com/data/",dataset:markets.flatMap(m=>m.areas.flatMap(z=>[dataDataset(z,m),contractDataset(z)]))};}
 function dataShell(title,description,canonical,content,structured) {
   const json=JSON.stringify(structured).replace(/</g,"\\u003c");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="https://elecz.com${canonical}"><style>body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:auto;padding:1rem;color:#14251e;background:#fbfdfb}a{color:#145a3b}h1{font-size:1.6rem}h2{font-size:1.2rem}small{display:block;color:#43584d}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #dce5df}nav{display:flex;gap:1rem;flex-wrap:wrap}.notice{padding:1rem;background:#fff0ce}.summary{border-left:4px solid #20754d;padding-left:1rem}li{margin:.5rem 0}.scroll{overflow:auto}</style></head><body><main>${content}</main><footer><p>Spot prices exclude VAT, network charges and supplier margin. Source: ENTSO-E; calculations: Elecz.</p><nav><a href="/data/">Data</a><a href="/sv/">Elecz på svenska</a><a href="/cheapest-hours/">Cheapest hours</a><a href="/electricity-price-mcp/">MCP</a></nav></footer><script type="application/ld+json">${json}</script></body></html>`;
@@ -606,12 +606,168 @@ function dataAreaHtml(data,area,now) {
   html+=`<section><h2>Cheapest future periods</h2>${shown.length?'<ol>'+shown.map(p=>`<li>${dataPeriod(p,tz)} · ${escapeHtml(p.resolution_minutes)} min — ${dataPrice(p)}</li>`).join('')+'</ol>'+(future.length>shown.length?`<p>${shown.length} cheapest of ${future.length} future periods shown. Full ranking: <a href="/data/${market.code}/${area.toLowerCase()}.json">JSON</a>.</p>`:''):'<p>No future periods available.</p>'}</section>`;
   if(active)for(const [label,rows]of[["Today",data.today],["Tomorrow",data.tomorrow]])html+=`<section><h2>${label}</h2>${rows.length?'<div class="scroll"><table><thead><tr><th>Delivery period (UTC and Stockholm)</th><th>Duration</th><th>Price</th></tr></thead><tbody>'+rows.map(p=>`<tr><td>${dataPeriod(p,tz)}</td><td>${escapeHtml(p.resolution_minutes)} min</td><td>${dataPrice(p)}</td></tr>`).join('')+'</tbody></table></div>':'<p>Prices have not been published or are unavailable.</p>'}</section>`;
   html+=`<p>FX rate: ${escapeHtml(data.fx_rate??"Not available")}; fetched: ${escapeHtml(data.fx_fetched_at??"Unknown")}; official date: ${escapeHtml(data.fx_date??"Unknown")}; source: ${escapeHtml(data.fx_source??"Unknown")}. ${escapeHtml(data.fx_reason??"")}</p>`;
-  html+=`<nav>${market.areas.map(z=>`<a href="/data/${market.code}/${z.toLowerCase()}/">${z}</a>`).join('')}<a href="/data/${market.code}/${area.toLowerCase()}.json">JSON</a><a href="/signal/series?zone=${area}">REST API</a></nav>`;
+  html+=`<nav>${market.areas.map(z=>`<a href="/data/${market.code}/${z.toLowerCase()}/">${z}</a>`).join('')}<a href="/data/${market.code}/${area.toLowerCase()}.json">JSON</a><a href="/signal/series?zone=${area}">REST API</a><a href="/data/se/${area.toLowerCase()}/contracts/">Compare contracts</a></nav>`;
   const dataset={"@context":"https://schema.org",...dataDataset(area),...(data.content_changed_at?{dateModified:data.content_changed_at}:{})};
   return dataShell(title,`Elpris ${area} idag: spotpris i öre/kWh, billigaste framtida perioder och 1–4 timmars fönster. ENTSO-E, Elecz.`,`/data/se/${area.toLowerCase()}/`,html,dataset);
 }
+// Public contract pages consume the existing Core projection, never EI data.
+const CONTRACT_PROFILES=Object.freeze([2000,6000,20000]);
+const CONTRACT_CACHE_DEADLINE='X-Elecz-Contract-Deadline';
+function contractOfferValid(o,zone,level){
+  return o&&o.zone===zone&&o.source_level_kwh===level&&o.currency==='SEK'&&
+    typeof o.provider==='string'&&o.provider.trim()&&typeof o.product_name==='string'&&o.product_name.trim()&&
+    ['fixed','monthly'].includes(o.contract_type)&&
+    (o.contract_type==='monthly'?o.contract_duration_months==null:[12,36].includes(o.contract_duration_months))&&
+    Number.isFinite(o.annual_cost_estimate)&&Number.isFinite(o.price_ore_per_kwh)&&
+    typeof o.price_includes_tax==='boolean'&&o.data_errors===false;
+}
+function validContract(data,zone,level){
+  if(data?.zone!==zone||!['available','not_available'].includes(data.contract_comparison))return false;
+  if(data.contract_comparison!=='available')return true;
+  return data.currency==='SEK'&&data.unit==='öre/kWh'&&
+    data.assumptions?.source_level_kwh===level&&data.assumptions.annual_consumption_kwh===level&&
+    data.assumptions.annual_cost_is_source_level_not_scaled===true&&data.assumptions.is_personalized===false&&
+    [data.top_fixed_offers,data.monthly_offers,data.top_spot_offers].every(a=>Array.isArray(a)&&a.length<=9&&a.every(o=>contractOfferValid(o,zone,level)))&&
+    data.top_spot_offers.length===0&&data.top_fixed_offers.length>0&&
+    data.top_fixed_offers.every(o=>o.contract_type==='fixed')&&data.monthly_offers.every(o=>o.contract_type==='monthly')&&
+    data.top_fixed_offers[0].contract_duration_months===12&&
+    JSON.stringify(data.best_fixed)===JSON.stringify(data.top_fixed_offers[0]);
+}
+function contractState(data,now){
+  if(data.contract_comparison!=='available')return data.status==='stale'?'stale':'unavailable';
+  // Core #43 validates its private profile/terms expiry before returning available.
+  // Do not mistake its response timestamp or source_date for a source check time.
+  if(data.status==='stale')return 'stale';
+  if(data.status!=null&&!['ok','fresh'].includes(data.status))return 'unavailable';
+  if(data.fresh_until!=null&&(!Number.isFinite(Date.parse(data.fresh_until))||Date.parse(data.fresh_until)<=now))return 'stale';
+  return 'ok';
+}
+async function contractProfile(zone,level,origin,render,ctx){
+  const key=new Request(`${origin}/__elecz-cache/data-contract-v1/${zone}/${level}`);let cache;
+  try{
+    cache=caches.default;const hit=await cache.match(key),until=Number(hit?.headers.get(CONTRACT_CACHE_DEADLINE));
+    if(hit?.status===200&&Number.isSafeInteger(until)&&until>Date.now()){
+      const entry=JSON.parse(await seriesText(hit));
+      if(until>Date.now()&&entry.zone===zone&&entry.level===level&&
+        (entry.data===null||validContract(entry.data,zone,level)))
+        return {...entry,deadline:entry.deadline>0?Math.min(entry.deadline,until):0};
+    }
+  }catch{/* Cache failure does not hide a successful origin response. */}
+  const started=Date.now();let entry;
+  try{
+    const response=await fetch(new Request(`${render}/signal/contract?zone=${zone}&consumption=${level}`,{
+      headers:{Accept:'application/json'},cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(10000)}));
+    if(response.status!==200)throw Error('Core unavailable');
+    const data=JSON.parse(await seriesText(response));
+    if(!validContract(data,zone,level))throw Error('Invalid comparison');
+    let deadline=contractState(data,Date.now())==='ok'?seriesDeadline(response,started):0;
+    if(data.fresh_until!=null)deadline=Math.min(deadline,Date.parse(data.fresh_until)||0);
+    entry={zone,level,data,deadline,http_status:200};
+  }catch{entry={zone,level,data:null,deadline:0,http_status:503};}
+  const ok=entry.data&&contractState(entry.data,Date.now())==='ok';
+  const until=ok?entry.deadline:Date.now()+DATA_NOT_OK_HOLD_MS;
+  const ttl=Math.floor((until-Date.now())/1000);
+  if(cache&&ttl>0)ctx.waitUntil(cache.put(key,new Response(JSON.stringify(entry),{headers:{
+    'Content-Type':'application/json','Cache-Control':`public, max-age=${ttl}, must-revalidate`,
+    [CONTRACT_CACHE_DEADLINE]:String(until)}})).catch(()=>{}));
+  return entry;
+}
+function contractOrder(o){
+  const disclosure=typeof o.commercial_disclosure==='string'?o.commercial_disclosure:null;
+  let url=null;
+  if(typeof o.go_url==='string'){
+    try{const u=new URL(o.go_url,'https://elecz.com');
+      if(u.origin==='https://elecz.com'&&/^\/go\/[^/?#]+\/?$/.test(u.pathname)&&!u.username&&!u.password)url=u.href;
+    }catch{/* Missing or unsafe URLs are not actionable. */}
+  }
+  if(!url&&o.direct_url_verified===true&&typeof o.direct_url==='string'){
+    try{const u=new URL(o.direct_url);if(u.protocol==='https:'&&!u.username&&!u.password)url=u.href;}catch{}
+  }
+  return {order_url:url,commercial_disclosure:disclosure};
+}
+function contractPublic(entry,now){
+  const expired=entry.deadline>0&&entry.deadline<=now;
+  const status=expired?'stale':entry.data?contractState(entry.data,now):'unavailable';
+  const data=status==='ok'?entry.data:null;
+  return {source_consumption_kwh:entry.level,status,reason:expired?'cache_lifetime_elapsed':entry.data?.reason??'core_unavailable',
+    last_successful_check_at:entry.data?.last_successful_check_at??null,
+    source_date:entry.data?.assumptions?.source_date??null,
+    response_generated_at:entry.data?.timestamp??null,
+    comparison:data,
+    order_links:data?{top_fixed_offers:data.top_fixed_offers.map(contractOrder),monthly_offers:data.monthly_offers.map(contractOrder),top_spot_offers:data.top_spot_offers.map(contractOrder)}:null};
+}
+function contractDataset(area){
+  const url=`https://elecz.com/data/se/${area.toLowerCase()}/contracts`;
+  return {'@type':'Dataset',license:'https://elecz.com/terms/','@id':url+'/#dataset',name:`Elavtal ${area} – Elecz avtalsjämförelse`,url:url+'/',
+    description:'Elecz comparison results for 2 000, 6 000 and 20 000 kWh/year example profiles. Estimates, not guaranteed prices.',
+    creator:{'@type':'Organization',name:'Elecz',url:'https://elecz.com/'},
+    spatialCoverage:{'@type':'Place',name:`Sweden ${area}`},
+    distribution:{'@type':'DataDownload',encodingFormat:'application/json',contentUrl:url+'.json'}};
+}
+function contractLabel(o){return o.contract_type==='monthly'?'Månadspris (monthly variable)':`Fast pris ${o.contract_duration_months===12?'1 år':'3 år'} (fixed)`;}
+function contractOfferHtml(o,link){
+  const e=escapeHtml;
+  return `<strong>${e(o.provider)} — ${e(o.product_name)}</strong><br>${contractLabel(o)} · <strong>${e(o.annual_cost_estimate)} SEK/år (estimate)</strong> · ${e(o.price_ore_per_kwh)} öre/kWh`+
+    (link.order_url?` · <a href="${e(link.order_url)}" rel="nofollow sponsored noopener">Order</a>`:'')+
+    (link.commercial_disclosure?`<small>${e(link.commercial_disclosure)}</small>`:'');
+}
+function contractHtml(payload){
+  const zone=payload.zone,e=escapeHtml;let html=`<h1>Elavtal ${zone} – jämför elavtal</h1><p>Elecz comparison results. Three example profiles; annual estimates are not guaranteed prices or a personal quotation.</p>`;
+  // Core's first offer of each type is already its best. Read that position;
+  // never sort, rank, filter the published comparison or calculate a price.
+  for(const p of payload.profiles){
+    html+=`<section class="summary"><h2>${p.source_consumption_kwh.toLocaleString('sv-SE')} kWh/år · ${zone}</h2>`;
+    const dates=[];
+    if(p.last_successful_check_at)dates.push(`Last successful source check: <time datetime="${e(p.last_successful_check_at)}">${e(p.last_successful_check_at)}</time>`);
+    if(p.source_date)dates.push(`Source price date: ${e(p.source_date)}`);
+    if(dates.length)html+=`<p>${dates.join(' · ')}</p>`;
+    if(p.status!=='ok')html+=`<p class="notice"><strong>${p.status==='stale'?'Data is stale':'Comparison unavailable'}.</strong> ${e(p.reason)}. No current offers shown.</p>`;
+    else{
+      const d=p.comparison;const best=[];const seen=new Set();
+      for(let i=0;i<d.top_fixed_offers.length;i++){const o=d.top_fixed_offers[i];if(!seen.has(o.contract_duration_months)){seen.add(o.contract_duration_months);best.push([o,p.order_links.top_fixed_offers[i]]);}}
+      if(d.monthly_offers.length)best.push([d.monthly_offers[0],p.order_links.monthly_offers[0]]);
+      html+='<ul>'+best.map(([o,l])=>`<li>${contractOfferHtml(o,l)}</li>`).join('')+'</ul>';
+    }
+    html+='</section>';
+  }
+  html+='<h2>Comparison basis and full results</h2><p>Source consumption and requested consumption are identical on these pages. Core supplies the estimates at that example profile. Monthly comparison prices are not forecasts of next year’s electricity price. Network charges are separate. Partnerships do not change the order.</p>';
+  for(const p of payload.profiles){if(p.status!=='ok')continue;const d=p.comparison;
+    html+=`<section><h2>${p.source_consumption_kwh.toLocaleString('sv-SE')} kWh/år — basis</h2>`;
+    const basis=[];
+    if(d.assumptions.source)basis.push(`Source: ${e(d.assumptions.source)}.`);
+    if(d.disclaimer)basis.push(e(d.disclaimer));
+    if(d.timestamp)basis.push(`Core response generated: ${e(d.timestamp)} (not a source check).`);
+    if(basis.length)html+=`<p>${basis.join(' ')}</p>`;
+    for(const [key,label]of[['top_fixed_offers','Fixed contracts'],['monthly_offers','Monthly contracts']]){
+      html+=`<h3>${label} — Core order</h3><ol>`;
+      for(let i=0;i<d[key].length;i++){const o=d[key][i];html+=`<li>${contractOfferHtml(o,p.order_links[key][i])}<dl><dt>VAT included</dt><dd>${o.price_includes_tax?'Yes':'No'}</dd>`;
+        if(o.discount_price_ore!=null)html+=`<dt>Campaign comparison price</dt><dd>${e(o.discount_price_ore)} öre/kWh</dd>`;
+        html+=`<dt>Term</dt><dd>${o.contract_duration_months==null?'Monthly variable':e(o.contract_duration_months)+' months'}</dd></dl></li>`;}
+      html+='</ol>';
+    }
+    html+='</section>';
+  }
+  html+=`<nav><a href="/data/se/${zone.toLowerCase()}/">${zone} electricity prices</a><a href="/data/se/${zone.toLowerCase()}/contracts.json">Full comparison JSON</a><a href="/data/se/">Swedish data catalog</a></nav>`;
+  // Use the shared light shell without its spot-only tax/source footer.
+  return dataShell(`Elavtal ${zone} – jämför fasta elavtal och månadspris`,`Jämför elavtal ${zone}: Elecz årsestimat för 2 000, 6 000 och 20 000 kWh/år.`,`/data/se/${zone.toLowerCase()}/contracts/`,html,{'@context':'https://schema.org',...contractDataset(zone)})
+    .replace('<p>Spot prices exclude VAT, network charges and supplier margin. Source: ENTSO-E; calculations: Elecz.</p>','<p>Contract comparisons: Elecz, using Core’s EI-based comparison results. Grid charges are separate. Estimates are not guaranteed prices.</p>');
+}
+async function contractRoute(request,url,zone,render,ctx){
+  const entries=await Promise.all(CONTRACT_PROFILES.map(level=>contractProfile(zone,level,url.origin,render,ctx)));
+  const now=Date.now(),profiles=entries.map(e=>contractPublic(e,now));
+  const status=profiles.every(p=>p.status==='ok')?'ok':profiles.some(p=>p.status==='ok')?'partial':profiles.some(p=>p.status==='stale')?'stale':'unavailable';
+  const payload={zone,status,profiles};
+  // A combined page is never fresher than its least-cacheable profile.
+  const deadline=status==='ok'?Math.min(...entries.map(e=>e.deadline)):0;
+  const json=url.pathname.endsWith('.json');
+  return new Response(request.method==='HEAD'?null:json?JSON.stringify(payload):contractHtml(payload),{
+    status:entries.every(e=>e.http_status===503)?503:200,headers:seriesHeaders(deadline,json)});
+}
+
 async function dataRoute(request,url,render,ctx) {
   if(!["GET","HEAD"].includes(request.method))return new Response("Method not allowed",{status:405,headers:{Allow:"GET, HEAD"}});
+  const contracts=/^\/data\/se\/(se[1-4])\/contracts(?:\/|\.json)$/.exec(url.pathname);
+  if(contracts)return contractRoute(request,url,contracts[1].toUpperCase(),render,ctx);
   const match=/^\/data\/([a-z]{2})\/([a-z0-9-]+)(?:\/|\.json)$/.exec(url.pathname);
   const market=match&&DATA_MARKETS.find(m=>m.code===match[1]);
   if(market?.areas.some(z=>z.toLowerCase()===match[2])){const zone=match[2].toUpperCase(),snapshot=await dataSeries(zone,url.origin,render,ctx),json=url.pathname.endsWith('.json');
@@ -620,7 +776,7 @@ async function dataRoute(request,url,render,ctx) {
   const country=DATA_MARKETS.find(m=>url.pathname===`/data/${m.code}/`);
   if(["/data/","/data/index.json"].includes(url.pathname)||country){
     const markets=country?[country]:DATA_MARKETS,catalog=dataCatalog(markets),json=url.pathname.endsWith('.json');
-    const content='<h1>Electricity price data</h1>'+markets.map(m=>`<h2><a href="/data/${m.code}/">${escapeHtml(m.name)}</a> · Elpris idag</h2>${m.code==='se'?'<p>SE1: northern Sweden; SE2: north-central; SE3: south-central; SE4: southern Sweden.</p>':''}<ul>`+m.areas.map(z=>`<li><a href="/data/${m.code}/${z.toLowerCase()}/">${z} — elpris idag</a> · <a href="/data/${m.code}/${z.toLowerCase()}.json">JSON</a></li>`).join('')+'</ul>').join('');
+    const content='<h1>Electricity price data</h1>'+markets.map(m=>`<h2><a href="/data/${m.code}/">${escapeHtml(m.name)}</a> · Elpris idag</h2>${m.code==='se'?'<p>SE1: northern Sweden; SE2: north-central; SE3: south-central; SE4: southern Sweden.</p>':''}<ul>`+m.areas.map(z=>`<li><a href="/data/${m.code}/${z.toLowerCase()}/">${z} — elpris idag</a> · <a href="/data/se/${z.toLowerCase()}/contracts/">Elavtal</a> · <a href="/data/${m.code}/${z.toLowerCase()}.json">JSON</a></li>`).join('')+'</ul>').join('');
     return new Response(request.method==='HEAD'?null:json?JSON.stringify(catalog):dataShell('Electricity price data – Sweden SE1–SE4','Elpris idag, native periods and cheapest future windows.',url.pathname,content,catalog),{headers:{'Content-Type':json?'application/json; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600'}});
   }
   return new Response('Not found',{status:404,headers:{'Cache-Control':'no-store'}});

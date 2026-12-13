@@ -29,10 +29,11 @@ jobs:
         run: |
           mkdir -p artifacts
           node scripts/benchmarks/data-pages.cjs artifacts/data-pages-benchmark.json
+          node scripts/benchmarks/contracts-pages.cjs artifacts/contracts-pages-benchmark.json
       - uses: actions/upload-artifact@v4
         with:
           name: data-pages-measurements
-          path: artifacts/data-pages-benchmark.json
+          path: artifacts/*-pages-benchmark.json
           retention-days: 30
   browsers:
     runs-on: ubuntu-latest
@@ -73,6 +74,19 @@ jobs:
         with:
           name: data-pages-screenshots
           path: artifacts/data-pages-screenshots
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Swedish contract SSR desktop and mobile (no JavaScript, fixtures only)
+        env:
+          SCREENSHOT_DIR: artifacts/contracts-pages-screenshots
+        run: |
+          node scripts/benchmarks/render-contracts-pages.cjs /tmp/elecz-contracts-pages
+          python tests/contracts-pages-browser.py /tmp/elecz-contracts-pages
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contracts-pages-screenshots
+          path: artifacts/contracts-pages-screenshots
           if-no-files-found: ignore
           retention-days: 30
       - uses: actions/upload-artifact@v4

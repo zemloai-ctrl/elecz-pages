@@ -1,0 +1,91 @@
+{
+  "environment": "Node v24.14.0; in-memory Cache API; mock 20ms Core latency; NOT production measurements",
+  "sizes": [
+    {
+      "zone": "SE1",
+      "html_bytes": 12547,
+      "html_gzip_bytes": 1955,
+      "html_brotli_bytes": 1457,
+      "json_bytes": 21685,
+      "json_gzip_bytes": 1388,
+      "json_brotli_bytes": 1016
+    },
+    {
+      "zone": "SE2",
+      "html_bytes": 12547,
+      "html_gzip_bytes": 1957,
+      "html_brotli_bytes": 1459,
+      "json_bytes": 21685,
+      "json_gzip_bytes": 1388,
+      "json_brotli_bytes": 1013
+    },
+    {
+      "zone": "SE3",
+      "html_bytes": 12547,
+      "html_gzip_bytes": 1957,
+      "html_brotli_bytes": 1458,
+      "json_bytes": 21685,
+      "json_gzip_bytes": 1387,
+      "json_brotli_bytes": 1013
+    },
+    {
+      "zone": "SE4",
+      "html_bytes": 12547,
+      "html_gzip_bytes": 1957,
+      "html_brotli_bytes": 1465,
+      "json_bytes": 21685,
+      "json_gzip_bytes": 1388,
+      "json_brotli_bytes": 1013
+    }
+  ],
+  "actual_core43_no_ttl": {
+    "page_requests": 8,
+    "core_calls": 24,
+    "cache_hits": 0
+  },
+  "no_cache_ms": {
+    "p50": 25.773900000000026,
+    "p95": 68.51619999999998,
+    "samples": 4
+  },
+  "hypothetical_core_public_max_age_300": {
+    "page_requests": 204,
+    "profile_lookups": 612,
+    "core_calls": 12,
+    "profile_cache_hits": 600,
+    "hit_percent": 98.03921568627452
+  },
+  "cold_ms": {
+    "p50": 33.82510000000002,
+    "p95": 39.63549999999998,
+    "samples": 4
+  },
+  "warm_ms": {
+    "p50": 0.640700000000038,
+    "p95": 1.1930999999999585,
+    "samples": 200
+  },
+  "daily": [
+    {
+      "mode": "no-store",
+      "poll_seconds": 30,
+      "page_requests": 2880,
+      "core_calls_per_area_per_colo": 8640,
+      "profile_cache_hits": 0
+    },
+    {
+      "mode": 300,
+      "poll_seconds": 30,
+      "page_requests": 2880,
+      "core_calls_per_area_per_colo": 864,
+      "profile_cache_hits": 7776
+    },
+    {
+      "mode": 60,
+      "poll_seconds": 30,
+      "page_requests": 2880,
+      "core_calls_per_area_per_colo": 4320,
+      "profile_cache_hits": 4320
+    }
+  ]
+}
