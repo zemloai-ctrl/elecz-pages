@@ -651,6 +651,10 @@ const AU_AEMO = "https://aemo.com.au/energy-systems/electricity/national-electri
 const AU_AER = "https://www.energymadeeasy.gov.au/";
 const AU_VIC_SOURCE = "https://compare.energy.vic.gov.au/";
 const AU_DATA_ORIGIN = "https://elecz.com";
+const AU_DATA_ATTRIBUTION = {
+  license:"https://elecz.com/terms/",
+  creator:{"@type":"Organization",name:"Elecz",url:"https://elecz.com/"},
+};
 const AU_CONSUMPTION = 4500;
 const AU_SPOT_MAX_AGE = 2700;
 
@@ -732,6 +736,7 @@ function auDataset(slug) {
   return {
     "@context":"https://schema.org", "@type":"Dataset", name:`${area.name} electricity data`,
     description:`Current wholesale spot price, verified free electricity hours and electricity offers by network in ${area.name}.`,
+    ...AU_DATA_ATTRIBUTION,
     url:`${AU_DATA_ORIGIN}/data/au/${slug}/`, spatialCoverage:{"@type":"Place",name:area.name},
     isBasedOn:[AU_AEMO, slug === "vic" ? AU_VIC_SOURCE : AU_AER],
     distribution:{"@type":"DataDownload",encodingFormat:"application/json",contentUrl:`${AU_DATA_ORIGIN}/data/au/${slug}.json`},
@@ -739,7 +744,7 @@ function auDataset(slug) {
 }
 
 function auCatalog() {
-  return {"@context":"https://schema.org","@type":"DataCatalog",name:"Australian electricity data",
+  return {"@context":"https://schema.org","@type":"DataCatalog",name:"Australian electricity data",...AU_DATA_ATTRIBUTION,
     url:`${AU_DATA_ORIGIN}/data/au/`,dataset:Object.keys(AU_DATA_AREAS).map(auDataset)};
 }
 
@@ -980,8 +985,9 @@ async function auDataRoute(request, url, render, ctx, token) {
       ${regions.map(r=>`<section><h2>${escapeHtml(r.name)}</h2><a href="/data/au/${r.slug}/">Local prices and plans</a>
       ${r.offers.length?r.offers.map(o=>auFreeHtml(o,r.timezone)).join(""):read.data?"<p>No verified offers in the current dataset.</p>":"<p>Offer data is unavailable.</p>"}</section>`).join("")}`;
     return new Response(json?JSON.stringify({state:read.data?.state??"unavailable",checked_at:read.checked_at,
-      source:AU_DATA_ORIGIN+"/signal/free-electricity-hours",regions}):auShell(AU_FREE_TITLE,summary,AU_FREE_PATH+"/",body,
-      [{"@context":"https://schema.org","@type":"Dataset",name:AU_FREE_TITLE,
+      source:AU_DATA_ORIGIN+"/signal/free-electricity-hours",regions}):auShell(AU_FREE_TITLE,"Get 3 free hours daily: Solar Sharer in NSW, SE Queensland and SA, Midday Power Saver in Victoria. Free times, 24 kWh limit and retailers, updated daily.",AU_FREE_PATH+"/",body,
+      [{"@context":"https://schema.org","@type":"Dataset",name:AU_FREE_TITLE,...AU_DATA_ATTRIBUTION,
+        description:"Verified free electricity hours in Australia: Solar Sharer Offer in NSW, South East Queensland and South Australia, and Victoria’s Midday Power Saver, with local times, daily limits and retailers. Updated daily.",
         url:AU_DATA_ORIGIN+AU_FREE_PATH+"/",distribution:{"@type":"DataDownload",encodingFormat:"application/json",contentUrl:AU_DATA_ORIGIN+AU_FREE_PATH+".json"}},faq]),{headers});
   }
   if(index){

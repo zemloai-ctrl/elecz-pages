@@ -367,3 +367,21 @@ test("National free-hours FAQ mirrors visible answers and uses verified plan dat
   assert.doesNotMatch(faq[1].acceptedAnswer.text,/Retailer 1/);
   assert.equal(mock.calls.length,1);
 });
+
+test("Australian dataset markup includes description, licence and creator",async t=>{
+  const mock=install(t,{reply:auFixture});
+  for (const route of ["/data/au/","/data/au/free-electricity-hours/","/data/au/nsw/","/data/au/vic/","/data/au/qld/","/data/au/sa/","/data/au/tas/","/data/au/act/"]) {
+    const response=await mock.request(route);
+    assert.equal(response.status,200,route);
+    const html=await response.text();
+    const schema=JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+    const nodes=Array.isArray(schema)?schema:[schema];
+    const dataset=nodes.find(node=>["Dataset","DataCatalog"].includes(node["@type"]));
+    assert(dataset,route);
+    for(const node of [dataset,...(dataset.dataset??[])]) {
+      assert.equal(node.license,"https://elecz.com/terms/");
+      assert.deepEqual(node.creator,{"@type":"Organization",name:"Elecz",url:"https://elecz.com/"});
+      if(node["@type"]==="Dataset") assert(node.description.trim().length>=50);
+    }
+  }
+});
