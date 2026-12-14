@@ -654,7 +654,12 @@ const AU_DATA_ORIGIN = "https://elecz.com";
 const AU_CONSUMPTION = 4500;
 const AU_SPOT_MAX_AGE = 2700;
 
-async function auDataFetch(path, origin, render, ctx, limit, validate) {
+function auDataHeaders(token) {
+  return {Accept:"application/json", "X-Elecz-Source":"data-page",
+    ...(token ? {"X-Elecz-Internal":token} : {})};
+}
+
+async function auDataFetch(path, origin, render, ctx, limit, validate, token) {
   const key = new Request(origin + "/__elecz-cache/au-data-v1" + path);
   let cache;
   try {
@@ -668,7 +673,7 @@ async function auDataFetch(path, origin, render, ctx, limit, validate) {
   let deadline = 0;
   try {
     const response = await fetch(new Request(render + path, {
-      headers:{Accept:"application/json", "X-Elecz-Source":"data-page"},
+      headers:auDataHeaders(token),
       redirect:"manual", signal:AbortSignal.timeout(10000),
     }));
     if (!response.ok) throw Error("Upstream error");
@@ -691,10 +696,10 @@ async function auDataFetch(path, origin, render, ctx, limit, validate) {
   return result;
 }
 
-async function auDataOfferPackage(render) {
+async function auDataOfferPackage(render, token) {
   try {
     const response = await fetch(new Request(render + "/signal/au-data-offers", {
-      headers:{Accept:"application/json", "X-Elecz-Source":"data-page"}, cache:"no-store", redirect:"manual",
+      headers:auDataHeaders(token), cache:"no-store", redirect:"manual",
       signal:AbortSignal.timeout(6000),
     }));
     if (!response.ok) return null;
@@ -741,21 +746,21 @@ function auCatalog() {
 const AU_FREE_PATH = "/data/au/free-electricity-hours";
 const AU_FREE_TITLE = "Free Electricity in Australia – 3 Free Hours, Solar Sharer & Midday Power Saver";
 
-function auFreeRead(origin, render, ctx) {
+function auFreeRead(origin, render, ctx, token) {
   return auDataFetch("/signal/free-electricity-hours", origin, render, ctx, 300,
-    d=>Array.isArray(d?.offers) && ["available","no_verified_offers"].includes(d.state));
+    d=>Array.isArray(d?.offers) && ["available","no_verified_offers"].includes(d.state), token);
 }
 
-async function auAreaData(slug, origin, render, ctx, shared) {
+async function auAreaData(slug, origin, render, ctx, token, shared) {
   const area = AU_DATA_AREAS[slug], region = slug.toUpperCase();
   const zone = "AU-" + region, market = "AU_" + region;
   const spotZone = slug === "act" ? "AU-NSW" : zone;
   const source = slug === "vic" ? AU_VIC_SOURCE : AU_AER;
-  const get = (path, limit, validate) => auDataFetch(path, origin, render, ctx, limit, validate);
+  const get = (path, limit, validate) => auDataFetch(path, origin, render, ctx, limit, validate, token);
   const [spotRead, freeRead, offerPackage] = await Promise.all([
     get("/signal/spot?zone=" + spotZone, 300, d=>d?.zone===spotZone),
-    shared?.free ?? auFreeRead(origin, render, ctx),
-    shared?.offers ?? auDataOfferPackage(render),
+    shared?.free ?? auFreeRead(origin, render, ctx, token),
+    shared?.offers ?? auDataOfferPackage(render, token),
   ]);
   const rawSpot = spotRead.data;
   const sourceTime = Date.parse(spotRead.checked_at) - (Number(rawSpot?.age_seconds) + spotRead.upstream_age_seconds) * 1000;
@@ -911,7 +916,7 @@ function auAreaHtml(data, slug) {
     ${offers.networks.map(n=>auNetworkHtml(n,timezone)).join("")}</section>`,questions.length?[schema,faq]:schema);
 }
 
-async function auDataRoute(request, url, render, ctx) {
+async function auDataRoute(request, url, render, ctx, token) {
   if (!["GET","HEAD"].includes(request.method)) return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
   const match=/^\/data\/au\/([a-z]+)(\/|\.json)?$/.exec(url.pathname);
   const slug=match?.[1], area=slug&&Object.hasOwn(AU_DATA_AREAS,slug);
@@ -924,7 +929,7 @@ async function auDataRoute(request, url, render, ctx) {
     "Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
   if(request.method==="HEAD") return new Response(null,{headers});
   if(free){
-    const read=await auFreeRead(url.origin,render,ctx);
+    const read=await auFreeRead(url.origin,render,ctx,token);
     const regions=Object.entries(AU_DATA_AREAS).map(([slug,area])=>({
       slug,name:area.name,timezone:area.timezone,
       offers:(read.data?.offers??[]).filter(o=>o.market==="AU_"+slug.toUpperCase() && o.free_import_window && Array.isArray(o.availability))
@@ -955,9 +960,9 @@ async function auDataRoute(request, url, render, ctx) {
   }
   if(index){
     const catalog=auCatalog();
-    const shared={free:auFreeRead(url.origin,render,ctx),offers:auDataOfferPackage(render)};
+    const shared={free:auFreeRead(url.origin,render,ctx,token),offers:auDataOfferPackage(render, token)};
     const regions=await Promise.all(Object.keys(AU_DATA_AREAS).map(async slug=>{
-      const data=await auAreaData(slug,url.origin,render,ctx,shared);
+      const data=await auAreaData(slug,url.origin,render,ctx,token,shared);
       return {slug,name:data.name,spot:data.spot,free_offer_count:data.free_hours.state==="unavailable"?null:data.free_hours.offers.length,
         cheapest:auCheapest(data)};
     }));
@@ -971,7 +976,7 @@ async function auDataRoute(request, url, render, ctx) {
       <td>${r.cheapest?escapeHtml(`${r.cheapest.name} by ${r.cheapest.supplier}, ${auDollars(r.cheapest.annual_supply_cost_aud)}/year (${r.cheapest.network}, ${r.cheapest.postcode})`):"Unavailable"}</td></tr>`).join("")}</tbody></table>
       <p><a href="/data/au/index.json">Australian dataset catalogue (JSON)</a></p>`,catalog),{headers});
   }
-  const data=await auAreaData(slug,url.origin,render,ctx);
+  const data=await auAreaData(slug,url.origin,render,ctx,token);
   return new Response(json?JSON.stringify(data):auAreaHtml(data,slug),{headers});
 }
 
@@ -988,7 +993,7 @@ export default {
     const hasNoBody = request.method === "GET" || request.method === "HEAD";
     if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);
     if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);
-    if (path === "/data/au" || path.startsWith("/data/au/")) return auDataRoute(request,url,RENDER,ctx);
+    if (path === "/data/au" || path.startsWith("/data/au/")) return auDataRoute(request,url,RENDER,ctx,env.ELECZ_USAGE_INTERNAL_TOKEN);
     if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);
     // Public rolling 24h request counter. Cloudflare credentials stay server-side.
     if (path === "/usage") {

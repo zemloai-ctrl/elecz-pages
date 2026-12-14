@@ -56,7 +56,7 @@ function offerCard(offer, recommended, shared) {
   if (typeof offer.go_url === 'string') {
     try {
       const url = new URL(offer.go_url);
-      if (url.origin === 'https://elecz.com' && url.pathname === '/go/au-offer' &&
+      if (url.origin === location.origin && url.pathname === '/go/au-offer' &&
           url.searchParams.get('zone') === 'AU' && url.searchParams.has('sig')) {
         url.searchParams.set('src', 'web');
         const link = node('a', 'View plan at retailer');

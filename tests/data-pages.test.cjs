@@ -7,7 +7,7 @@ const source=fs.readFileSync(path.join(__dirname,'../_worker.js'),'utf8');
 const worker=import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const START=Date.parse('2026-12-06T13:00:00Z');
 const fixtures=Object.fromEntries(['SE1','SE2','SE3','SE4'].map(z=>[z,JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/core-series',z+'.json'),'utf8'))]));
-function install(t,{body,cc='public, max-age=37, must-revalidate',age='4',latency=0,reply,cacheError=false}={}){
+function install(t,{body,cc='public, max-age=37, must-revalidate',age='4',latency=0,reply,cacheError=false,env={}}={}){
   let now=START;const stored=new Map(),calls=[],puts=[];
   const oldFetch=globalThis.fetch,oldCaches=globalThis.caches;
   t.mock.method(Date,'now',()=>now);
@@ -21,7 +21,7 @@ function install(t,{body,cc='public, max-age=37, must-revalidate',age='4',latenc
   t.after(()=>{globalThis.fetch=oldFetch;if(oldCaches===undefined)delete globalThis.caches;else globalThis.caches=oldCaches});
   return {calls,puts,stored,at(v){now=v},async request(url,init){const tasks=[];
     const response=await(await worker).default.fetch(new Request('https://elecz.example'+url,init),
-      {ASSETS:{fetch:()=>{throw Error('Unexpected asset')}}},{waitUntil:p=>tasks.push(p)});
+      {...env,ASSETS:{fetch:()=>{throw Error('Unexpected asset')}}},{waitUntil:p=>tasks.push(p)});
     await Promise.all(tasks);return response;}};
 }
 for(const zone of Object.keys(fixtures))test(`${zone}: one HTML fetch contains data before any script`,async t=>{
@@ -139,7 +139,7 @@ test('all original Worker code is byte-identical outside the approved new route 
     '    if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);\n',
     '    if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);\n',
     '    if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);\n',
-    "    if (path === \"/data/au\" || path.startsWith(\"/data/au/\")) return auDataRoute(request,url,RENDER,ctx);\n",
+    "    if (path === \"/data/au\" || path.startsWith(\"/data/au/\")) return auDataRoute(request,url,RENDER,ctx,env.ELECZ_USAGE_INTERNAL_TOKEN);\n",
   ]){assert.equal(original.split(hook).length,2);original=original.replace(hook,'');}
   const expected=fs.readFileSync(path.join(__dirname,'fixtures/data-pages-legacy-worker.sha256'),'utf8').trim();
   assert.equal(crypto.createHash('sha256').update(original).digest('hex'),expected);
@@ -331,4 +331,13 @@ test("Australian national free-hours routes use only the verified free-hours fee
   assert.equal(data.regions.length,6);
   assert.equal(data.regions.find(r=>r.slug==="vic").offers.length,1);
   assert(mock.calls.every(req=>new URL(req.url).pathname==="/signal/free-electricity-hours"));
+});
+
+test("Australian data reads authenticate upstream with the server binding only",async t=>{
+  const mock=install(t,{env:{ELECZ_USAGE_INTERNAL_TOKEN:"worker-only"},reply:auFixture});
+  const response=await mock.request("/data/au/nsw.json",{headers:{"X-Elecz-Internal":"client-value"}});
+  assert.equal(response.status,200);
+  assert.equal(mock.calls.length,3);
+  assert(mock.calls.every(req=>req.headers.get("X-Elecz-Internal")==="worker-only"));
+  assert(!(await response.text()).includes("worker-only"));
 });
