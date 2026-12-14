@@ -654,7 +654,12 @@ const AU_DATA_ORIGIN = "https://elecz.com";
 const AU_CONSUMPTION = 4500;
 const AU_SPOT_MAX_AGE = 2700;
 
-async function auDataFetch(path, origin, render, ctx, limit, validate) {
+function auDataHeaders(token) {
+  return {Accept:"application/json", "X-Elecz-Source":"data-page",
+    ...(token ? {"X-Elecz-Internal":token} : {})};
+}
+
+async function auDataFetch(path, origin, render, ctx, limit, validate, token) {
   const key = new Request(origin + "/__elecz-cache/au-data-v1" + path);
   let cache;
   try {
@@ -668,7 +673,7 @@ async function auDataFetch(path, origin, render, ctx, limit, validate) {
   let deadline = 0;
   try {
     const response = await fetch(new Request(render + path, {
-      headers:{Accept:"application/json", "X-Elecz-Source":"data-page"},
+      headers:auDataHeaders(token),
       redirect:"manual", signal:AbortSignal.timeout(10000),
     }));
     if (!response.ok) throw Error("Upstream error");
@@ -691,10 +696,10 @@ async function auDataFetch(path, origin, render, ctx, limit, validate) {
   return result;
 }
 
-async function auDataOfferPackage(render) {
+async function auDataOfferPackage(render, token) {
   try {
     const response = await fetch(new Request(render + "/signal/au-data-offers", {
-      headers:{Accept:"application/json"}, cache:"no-store", redirect:"manual",
+      headers:auDataHeaders(token), cache:"no-store", redirect:"manual",
       signal:AbortSignal.timeout(6000),
     }));
     if (!response.ok) return null;
@@ -738,17 +743,24 @@ function auCatalog() {
     url:`${AU_DATA_ORIGIN}/data/au/`,dataset:Object.keys(AU_DATA_AREAS).map(auDataset)};
 }
 
-async function auAreaData(slug, origin, render, ctx) {
+const AU_FREE_PATH = "/data/au/free-electricity-hours";
+const AU_FREE_TITLE = "Free Electricity in Australia – 3 Free Hours, Solar Sharer & Midday Power Saver";
+
+function auFreeRead(origin, render, ctx, token) {
+  return auDataFetch("/signal/free-electricity-hours", origin, render, ctx, 300,
+    d=>Array.isArray(d?.offers) && ["available","no_verified_offers"].includes(d.state), token);
+}
+
+async function auAreaData(slug, origin, render, ctx, token, shared) {
   const area = AU_DATA_AREAS[slug], region = slug.toUpperCase();
   const zone = "AU-" + region, market = "AU_" + region;
   const spotZone = slug === "act" ? "AU-NSW" : zone;
   const source = slug === "vic" ? AU_VIC_SOURCE : AU_AER;
-  const get = (path, limit, validate) => auDataFetch(path, origin, render, ctx, limit, validate);
+  const get = (path, limit, validate) => auDataFetch(path, origin, render, ctx, limit, validate, token);
   const [spotRead, freeRead, offerPackage] = await Promise.all([
     get("/signal/spot?zone=" + spotZone, 300, d=>d?.zone===spotZone),
-    get("/signal/free-electricity-hours", 300, d=>Array.isArray(d?.offers) &&
-      ["available","no_verified_offers"].includes(d.state)),
-    auDataOfferPackage(render),
+    shared?.free ?? auFreeRead(origin, render, ctx, token),
+    shared?.offers ?? auDataOfferPackage(render, token),
   ]);
   const rawSpot = spotRead.data;
   const sourceTime = Date.parse(spotRead.checked_at) - (Number(rawSpot?.age_seconds) + spotRead.upstream_age_seconds) * 1000;
@@ -769,7 +781,8 @@ async function auAreaData(slug, origin, render, ctx) {
       const profile = offerPackage?.profiles.find(p=>p.market===market && p.network===network && p.postcode===postcode);
       const offers = Array.isArray(profile?.offers) ? profile.offers
         .filter(o=>Number.isFinite(o.annual_supply_cost_aud) && typeof o.supplier==="string" &&
-          typeof o.name==="string" && Date.parse(o.valid_until)>Date.now())
+          typeof o.name==="string" && Date.parse(o.valid_until)>Date.now() &&
+          (o.valid_from == null || Date.parse(o.valid_from)<=Date.now()))
         .slice(0,3).map(o=>({...o,order_url:auOrderLink(o)})) : [];
       return {network, postcode, checked_at:profile?offerPackage.checked_at:null,
         state:offers.length?"available":profile?"no_offers":"unavailable",
@@ -813,7 +826,7 @@ function auFreeHtml(o, timezone) {
 function auNetworkHtml(n, timezone) {
   const rows=n.offers.map(o=>`<tr><td>${escapeHtml(o.supplier)}</td><td>${escapeHtml(o.name)}</td>
     <td>${escapeHtml(new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(o.annual_supply_cost_aud))}</td>
-    <td>${auLink(o.order_url,"Sign up")||"Online ordering link unavailable"}</td></tr>`).join("");
+    <td>${auLink(o.order_url,"View plan at retailer")||"Online ordering link unavailable"}</td></tr>`).join("");
   return `<section><h3>${escapeHtml(n.network)} · ${escapeHtml(n.postcode)}</h3>
     <p>Comparison checked ${auTime(n.checked_at,timezone)}.${n.meter_limitation?" "+escapeHtml(n.meter_limitation):""}</p>
     ${rows?`<table><thead><tr><th>Retailer</th><th>Plan</th><th>AUD/year incl. GST</th><th>Order</th></tr></thead><tbody>${rows}</tbody></table>`:
@@ -831,6 +844,35 @@ function auShell(title, description, canonical, body, schema) {
   <link rel="canonical" href="${AU_DATA_ORIGIN}${canonical}">
   <style>body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:auto;padding:1rem;color:#14251e;background:#fbfdfb}a{color:#145a3b}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #dce5df}table{border-collapse:collapse;width:100%}article,section{margin-block:1.5rem}</style>
   </head><body><main>${body}</main><footer>${auNav()}</footer><script type="application/ld+json">${JSON.stringify(schema).replace(/</g,"\\u003c")}</script></body></html>`;
+}
+
+function auCheapest(data) {
+  return data.offers.networks.flatMap(n=>n.offers.map(offer=>({
+    ...offer, network:n.network, postcode:n.postcode,
+  }))).reduce((best, offer)=>!best || offer.annual_supply_cost_aud < best.annual_supply_cost_aud ? offer : best, null);
+}
+
+function auDollars(price) {
+  return new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(price);
+}
+
+function auQuestions(data, city, region) {
+  const {spot,free_hours:free}=data;
+  const cheapest=auCheapest(data);
+  const windows=[...new Set(free.offers.map(o=>{
+    const w=o.free_import_window;
+    return `${w.start_local}–${w.end_local_exclusive} (${w.timezone}, ${(w.days??[]).join(", ")})`;
+  }))];
+  return [
+    windows.length && [`When is electricity free in ${city}?`,
+      `Verified plans in ${region} list these local windows: ${windows.join("; ")}. Check the plan caps and eligibility for your postcode.`],
+    free.offers.length && [`Which retailers offer free electricity in ${region}?`,
+      `${[...new Set(free.offers.map(o=>o.retailer))].join(", ")}. Availability varies by plan and address.`],
+    spot.state==="available" && [`What is the electricity spot price in ${city} right now?`,
+      `${spot.price_c_kwh} AUD c/kWh wholesale (AEMO ${spot.zone.slice(3)}1), recorded ${spot.source_timestamp}. Retail charges and GST are separate.`],
+    cheapest && [`What is the cheapest electricity plan in ${city}?`,
+      `Cheapest electricity plan in ${city}: ${cheapest.name} by ${cheapest.supplier}, ${auDollars(cheapest.annual_supply_cost_aud)}/year (${cheapest.network} network, 4,500 kWh/year). Lowest single-rate estimate including GST across the listed example postcodes. This offer was checked for postcode ${cheapest.postcode}.`],
+  ].filter(Boolean);
 }
 
 function auAreaHtml(data, slug) {
@@ -851,11 +893,16 @@ function auAreaHtml(data, slug) {
   const timestamps=[spot.checked_at,free.checked_at,...offers.networks.map(n=>n.checked_at)].filter(Boolean).sort();
   const schema=auDataset(slug);
   if(timestamps.length) schema.dateModified=timestamps.at(-1);
+  const questions=auQuestions(data,city,regionLabel);
+  const faq={"@context":"https://schema.org","@type":"FAQPage",mainEntity:questions.map(([name,text])=>({
+    "@type":"Question",name,acceptedAnswer:{"@type":"Answer",text},
+  }))};
   return auShell(title,description,`/data/au/${slug}/`,`<h1>${escapeHtml(title)}</h1>
     <p>${freeWindow?`${free.offers.length} verified plans offer free electricity during specified hours. One example is ${escapeHtml(freeWindow.start_local)}–${escapeHtml(freeWindow.end_local_exclusive)} (${escapeHtml(freeWindow.timezone)}), subject to the plan conditions below.`:
       free.state==="no_verified_offers"?"No verified free electricity hours are listed for this area.":"Verified free electricity hours are currently unavailable."}
     Wholesale spot price now: <strong>${price}</strong> (AEMO).
     ${example?`For ${escapeHtml(example.network)} at postcode ${example.postcode}, the lowest single-rate estimate Elecz found is AUD ${escapeHtml(example.offers[0].annual_supply_cost_aud.toFixed(2))}/year including GST at 4,500 kWh/year.`:"Current single-rate offers are unavailable for the sampled networks."}</p>
+    ${questions.map(([question,answer])=>`<section><h2>${escapeHtml(question)}</h2><p>${escapeHtml(answer)}</p></section>`).join("")}
     <p><a href="/data/au/${slug}.json">JSON data</a> · <a href="/au/compare/">Compare using your own postcode and usage</a></p>
     <section><h2>${escapeHtml(city)} Electricity Spot Price Now – AEMO ${escapeHtml(spotRegion)}</h2><p>${price}. ${auLink(spot.source,"AEMO source")} · Retrieved ${auTime(spot.checked_at,timezone)}.</p>
     ${spot.source_timestamp?`<p>Wholesale price recorded: ${auTime(spot.source_timestamp,timezone)}.</p>`:""}
@@ -866,29 +913,96 @@ function auAreaHtml(data, slug) {
     <p>List retrieved ${auTime(free.checked_at,timezone)}. ${auLink(free.source,"Plan data source")}</p>
     ${free.offers.length?free.offers.map(o=>auFreeHtml(o,timezone)).join(""):`<p>${free.state==="no_verified_offers"?"No verified offers are listed.":"Offer data is currently unavailable."}</p>`}</section>
     <section><h2>Current Electricity Deals in ${escapeHtml(regionLabel)}</h2><p>Electricity deals below show up to three of the lowest estimated annual costs Elecz found for each example postcode, at 4,500 kWh/year. For an address in ${escapeHtml(AU_DATA_AREAS[slug].city)} or elsewhere in ${escapeHtml(name)}, check the retailer’s electricity rates, daily supply charge and eligibility using your own postcode. ${auLink(offers.source,"Plan data source")}</p>
-    ${offers.networks.map(n=>auNetworkHtml(n,timezone)).join("")}</section>`,schema);
+    ${offers.networks.map(n=>auNetworkHtml(n,timezone)).join("")}</section>`,questions.length?[schema,faq]:schema);
 }
 
-async function auDataRoute(request, url, render, ctx) {
+async function auDataRoute(request, url, render, ctx, token) {
   if (!["GET","HEAD"].includes(request.method)) return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
   const match=/^\/data\/au\/([a-z]+)(\/|\.json)?$/.exec(url.pathname);
   const slug=match?.[1], area=slug&&Object.hasOwn(AU_DATA_AREAS,slug);
-  if (url.pathname==="/data/au" || (area&&!match[2])) return Response.redirect(url.origin+url.pathname+"/",301);
+  if (url.pathname===AU_FREE_PATH || url.pathname==="/data/au" || (area&&!match[2])) return Response.redirect(url.origin+url.pathname+"/",301);
   const index=["/data/au/","/data/au/index.json"].includes(url.pathname);
-  if(!index&&!area) return new Response("Not found",{status:404,headers:{"Cache-Control":"no-store"}});
+  const free=[AU_FREE_PATH+"/",AU_FREE_PATH+".json"].includes(url.pathname);
+  if(!index&&!area&&!free) return new Response("Not found",{status:404,headers:{"Cache-Control":"no-store"}});
   const json=url.pathname.endsWith(".json");
   const headers={"Content-Type":json?"application/json; charset=utf-8":"text/html; charset=utf-8",
-    "Cache-Control":index?"public, max-age=3600":"no-store","X-Content-Type-Options":"nosniff"};
+    "Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
   if(request.method==="HEAD") return new Response(null,{headers});
+  if(free){
+    const read=await auFreeRead(url.origin,render,ctx,token);
+    const regions=Object.entries(AU_DATA_AREAS).map(([slug,area])=>({
+      slug,name:area.name,timezone:area.timezone,
+      offers:(read.data?.offers??[]).filter(o=>o.market==="AU_"+slug.toUpperCase() && o.free_import_window && Array.isArray(o.availability))
+        .map(o=>({...o,order_url:auOrderLink(o,o.order?.url)})),
+    }));
+    const schemeRegions = [
+      ["nsw", "Solar Sharer", "NSW"], ["qld", "Solar Sharer", "South East Queensland"],
+      ["sa", "Solar Sharer", "South Australia"], ["vic", "Midday Power Saver", "Victoria"],
+    ].filter(([slug,scheme])=>regions.find(r=>r.slug===slug).offers.some(o=>{
+      const w=o.free_import_window;
+      const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3,5));
+      return o.plan_name.includes(scheme) && w.max_kwh_per_day===24 &&
+        (minutes(w.end_local_exclusive)-minutes(w.start_local)+1440)%1440===180;
+    }));
+    const summary=schemeRegions.length
+      ? schemeRegions.map(([,scheme,region])=>`${scheme} in ${region}`).join("; ") +
+        ". These verified plans offer three free hours and up to 24 kWh per day. Check local times and eligibility below."
+      : read.data ? "See the current verified free electricity hours by region below."
+        : "Verified free electricity hours are temporarily unavailable.";
+    const windows = ["nsw","vic","qld","sa"].map(slug=>{
+      const region=regions.find(r=>r.slug===slug);
+      const scheme=slug==="vic"?"Midday Power Saver":"Solar Sharer";
+      const times=[...new Set(region.offers.filter(o=>o.plan_name.includes(scheme)).map(o=>{
+        const w=o.free_import_window;
+        return `${w.start_local}–${w.end_local_exclusive}`;
+      }))];
+      return `${slug==="nsw"?"NSW":region.name}: ${times.length?times.join(", ")+" local time":"no verified "+scheme+" hours in the current data"}`;
+    });
+    const retailers=[...new Set(regions.flatMap(r=>r.offers)
+      .filter(o=>o.plan_name.includes("Solar Sharer")).map(o=>o.retailer).filter(Boolean))].sort();
+    const questions=[
+      ["What time is free electricity available in NSW, Victoria, Queensland and South Australia?",
+        read.data ? windows.join("; ")+". Check your retailer’s plan and postcode for eligibility." : "Verified hours are temporarily unavailable."],
+      ["Which retailers offer the Solar Sharer Offer?",
+        retailers.length ? retailers.join(", ")+". Availability varies by plan and address." :
+          read.data?"The current data lists no verified Solar Sharer retailers.":"Verified retailer data is temporarily unavailable."],
+      ["Do I need solar panels to get free electricity hours?",
+        "You can get free electricity hours on Solar Sharer and Midday Power Saver without solar panels. These offers require a smart meter."],
+      ["What is the daily free electricity limit?",
+        "The Solar Sharer and Midday Power Saver offers described here provide up to 24 kWh of free electricity per day during the free hours. Check the rules of your plan."],
+    ];
+    const faq={"@context":"https://schema.org","@type":"FAQPage",mainEntity:questions.map(([name,text])=>({
+      "@type":"Question",name,acceptedAnswer:{"@type":"Answer",text},
+    }))};
+    const body=`<h1>${escapeHtml(AU_FREE_TITLE)}</h1><p>${escapeHtml(summary)}</p>
+      <p><a href="${AU_FREE_PATH}.json">JSON data</a></p>
+      ${questions.map(([question,answer])=>`<section><h2>${escapeHtml(question)}</h2><p>${escapeHtml(answer)}</p></section>`).join("")}
+      ${regions.map(r=>`<section><h2>${escapeHtml(r.name)}</h2><a href="/data/au/${r.slug}/">Local prices and plans</a>
+      ${r.offers.length?r.offers.map(o=>auFreeHtml(o,r.timezone)).join(""):read.data?"<p>No verified offers in the current dataset.</p>":"<p>Offer data is unavailable.</p>"}</section>`).join("")}`;
+    return new Response(json?JSON.stringify({state:read.data?.state??"unavailable",checked_at:read.checked_at,
+      source:AU_DATA_ORIGIN+"/signal/free-electricity-hours",regions}):auShell(AU_FREE_TITLE,summary,AU_FREE_PATH+"/",body,
+      [{"@context":"https://schema.org","@type":"Dataset",name:AU_FREE_TITLE,
+        url:AU_DATA_ORIGIN+AU_FREE_PATH+"/",distribution:{"@type":"DataDownload",encodingFormat:"application/json",contentUrl:AU_DATA_ORIGIN+AU_FREE_PATH+".json"}},faq]),{headers});
+  }
   if(index){
     const catalog=auCatalog();
-    return new Response(json?JSON.stringify(catalog):auShell("Australian electricity data: prices, free hours and plans",
-      "Australian electricity data by state and territory: current AEMO prices, verified free electricity hours and single-rate offers.",
-      "/data/au/",`<h1>Australian electricity data</h1><p>Find the current wholesale price, verified free electricity hours and single-rate electricity offers for your area.</p>
-      <ul>${Object.entries(AU_DATA_AREAS).map(([z,a])=>`<li><a href="/data/au/${z}/">${escapeHtml(a.name)}</a> · <a href="/data/au/${z}.json">JSON</a></li>`).join("")}</ul>
+    const shared={free:auFreeRead(url.origin,render,ctx,token),offers:auDataOfferPackage(render, token)};
+    const regions=await Promise.all(Object.keys(AU_DATA_AREAS).map(async slug=>{
+      const data=await auAreaData(slug,url.origin,render,ctx,token,shared);
+      return {slug,name:data.name,spot:data.spot,free_offer_count:data.free_hours.state==="unavailable"?null:data.free_hours.offers.length,
+        cheapest:auCheapest(data)};
+    }));
+    return new Response(json?JSON.stringify({...catalog,regions}):auShell("Australian electricity data: prices, free hours and plans",
+      "Current AEMO prices, verified free electricity hours and single-rate offers by state and territory.",
+      "/data/au/",`<h1>Australian electricity data</h1><p><a href="${AU_FREE_PATH}/">Free electricity hours in Australia</a></p>
+      <table><thead><tr><th>Region</th><th>Wholesale spot now</th><th>Verified free-hour plans</th><th>Lowest sampled single-rate offer at 4,500 kWh/year</th></tr></thead><tbody>
+      ${regions.map(r=>`<tr><th><a href="/data/au/${r.slug}/">${escapeHtml(r.name)}</a></th>
+      <td>${r.spot.price_c_kwh===null?"Unavailable":escapeHtml(r.spot.price_c_kwh)+" AUD c/kWh"}</td>
+      <td>${r.free_offer_count??"Unavailable"}</td>
+      <td>${r.cheapest?escapeHtml(`${r.cheapest.name} by ${r.cheapest.supplier}, ${auDollars(r.cheapest.annual_supply_cost_aud)}/year (${r.cheapest.network}, ${r.cheapest.postcode})`):"Unavailable"}</td></tr>`).join("")}</tbody></table>
       <p><a href="/data/au/index.json">Australian dataset catalogue (JSON)</a></p>`,catalog),{headers});
   }
-  const data=await auAreaData(slug,url.origin,render,ctx);
+  const data=await auAreaData(slug,url.origin,render,ctx,token);
   return new Response(json?JSON.stringify(data):auAreaHtml(data,slug),{headers});
 }
 
@@ -905,7 +1019,7 @@ export default {
     const hasNoBody = request.method === "GET" || request.method === "HEAD";
     if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);
     if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);
-    if (path === "/data/au" || path.startsWith("/data/au/")) return auDataRoute(request,url,RENDER,ctx);
+    if (path === "/data/au" || path.startsWith("/data/au/")) return auDataRoute(request,url,RENDER,ctx,env.ELECZ_USAGE_INTERNAL_TOKEN);
     if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);
     // Public rolling 24h request counter. Cloudflare credentials stay server-side.
     if (path === "/usage") {

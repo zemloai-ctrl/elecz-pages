@@ -7,7 +7,7 @@ const source=fs.readFileSync(path.join(__dirname,'../_worker.js'),'utf8');
 const worker=import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const START=Date.parse('2026-12-06T13:00:00Z');
 const fixtures=Object.fromEntries(['SE1','SE2','SE3','SE4'].map(z=>[z,JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/core-series',z+'.json'),'utf8'))]));
-function install(t,{body,cc='public, max-age=37, must-revalidate',age='4',latency=0,reply,cacheError=false}={}){
+function install(t,{body,cc='public, max-age=37, must-revalidate',age='4',latency=0,reply,cacheError=false,env={}}={}){
   let now=START;const stored=new Map(),calls=[],puts=[];
   const oldFetch=globalThis.fetch,oldCaches=globalThis.caches;
   t.mock.method(Date,'now',()=>now);
@@ -21,7 +21,7 @@ function install(t,{body,cc='public, max-age=37, must-revalidate',age='4',latenc
   t.after(()=>{globalThis.fetch=oldFetch;if(oldCaches===undefined)delete globalThis.caches;else globalThis.caches=oldCaches});
   return {calls,puts,stored,at(v){now=v},async request(url,init){const tasks=[];
     const response=await(await worker).default.fetch(new Request('https://elecz.example'+url,init),
-      {ASSETS:{fetch:()=>{throw Error('Unexpected asset')}}},{waitUntil:p=>tasks.push(p)});
+      {...env,ASSETS:{fetch:()=>{throw Error('Unexpected asset')}}},{waitUntil:p=>tasks.push(p)});
     await Promise.all(tasks);return response;}};
 }
 for(const zone of Object.keys(fixtures))test(`${zone}: one HTML fetch contains data before any script`,async t=>{
@@ -139,7 +139,7 @@ test('all original Worker code is byte-identical outside the approved new route 
     '    if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);\n',
     '    if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);\n',
     '    if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);\n',
-    "    if (path === \"/data/au\" || path.startsWith(\"/data/au/\")) return auDataRoute(request,url,RENDER,ctx);\n",
+    "    if (path === \"/data/au\" || path.startsWith(\"/data/au/\")) return auDataRoute(request,url,RENDER,ctx,env.ELECZ_USAGE_INTERNAL_TOKEN);\n",
   ]){assert.equal(original.split(hook).length,2);original=original.replace(hook,'');}
   const expected=fs.readFileSync(path.join(__dirname,'fixtures/data-pages-legacy-worker.sha256'),'utf8').trim();
   assert.equal(crypto.createHash('sha256').update(original).digest('hex'),expected);
@@ -224,7 +224,7 @@ test("Australian catalog and all six HTML and JSON routes are discoverable",asyn
     assert(page.includes('"@type":"Dataset"'));
     assert(!page.includes("<script src"));
   }
-  assert.equal(mock.calls.filter(req=>new URL(req.url).pathname==="/signal/au-data-offers").length,12);
+  assert.equal(mock.calls.filter(req=>new URL(req.url).pathname==="/signal/au-data-offers").length,14);
   assert(!mock.calls.some(req=>new URL(req.url).pathname==="/signal/contract"));
   assert(!mock.calls.some(req=>new URL(req.url).pathname==="/signal/spot"&&new URL(req.url).searchParams.get("zone")==="AU-ACT"));
   assert.equal(mock.calls.filter(req=>new URL(req.url).pathname==="/signal/free-electricity-hours").length,1);
@@ -304,4 +304,66 @@ test("Australian HTML and JSON use the same public sample plans and recheck expi
   const stale=await(await mock.request("/data/au/vic.json")).json();
   assert(stale.offers.networks.every(n=>n.state==="unavailable"));
   assert(!mock.calls.some(req=>new URL(req.url).pathname==="/signal/contract"));
+});
+
+test("Australia FAQ chooses the lowest sampled offer and mirrors visible answers",async t=>{
+  const mock=install(t,{reply:async req=>{
+    const response=auFixture(req);
+    if(new URL(req.url).pathname!=="/signal/au-data-offers") return response;
+    const value=await response.json();
+    value.profiles.find(p=>p.network==="Powercor").offers[1].annual_supply_cost_aud=999;
+    return Response.json(value);
+  }});
+  const html=await(await mock.request("/data/au/vic/")).text();
+  const schema=JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+  const answer=schema.find(s=>s["@type"]==="FAQPage").mainEntity.at(-1).acceptedAnswer.text;
+  assert.match(answer,/Plan 1400 by Example, \$999.00\/year \(Powercor network, 4,500 kWh\/year\)/);
+  assert(html.includes(answer));
+  assert(html.includes("postcode 3220"));
+});
+
+test("Australian national free-hours routes use only the verified free-hours feed",async t=>{
+  const mock=install(t,{reply:auFixture});
+  const html=await(await mock.request("/data/au/free-electricity-hours/")).text();
+  assert(html.includes("Free Electricity in Australia – 3 Free Hours"));
+  assert(html.includes("Free Midday &lt;plan&gt;"));
+  const data=await(await mock.request("/data/au/free-electricity-hours.json")).json();
+  assert.equal(data.regions.length,6);
+  assert.equal(data.regions.find(r=>r.slug==="vic").offers.length,1);
+  assert(mock.calls.every(req=>new URL(req.url).pathname==="/signal/free-electricity-hours"));
+});
+
+test("Australian data reads authenticate upstream with the server binding only",async t=>{
+  const mock=install(t,{env:{ELECZ_USAGE_INTERNAL_TOKEN:"worker-only"},reply:auFixture});
+  const response=await mock.request("/data/au/nsw.json",{headers:{"X-Elecz-Internal":"client-value"}});
+  assert.equal(response.status,200);
+  assert.equal(mock.calls.length,3);
+  assert(mock.calls.every(req=>req.headers.get("X-Elecz-Internal")==="worker-only"));
+  assert(!(await response.text()).includes("worker-only"));
+});
+
+test("National free-hours FAQ mirrors visible answers and uses verified plan data",async t=>{
+  const mock=install(t,{reply:async req=>{
+    const response=auFixture(req);
+    const data=await response.json();
+    data.offers=["NSW","VIC","QLD","SA"].map((state,i)=>({
+      ...data.offers[0],market:"AU_"+state,retailer:"Retailer "+i,
+      plan_name:state==="VIC"?"Midday Power Saver":"Solar Sharer Offer",
+      free_import_window:{...data.offers[0].free_import_window,
+        start_local:state==="SA"?"12:00":"11:00",end_local_exclusive:state==="SA"?"15:00":"14:00"},
+    }));
+    return Response.json(data);
+  }});
+  const html=await(await mock.request("/data/au/free-electricity-hours/")).text();
+  const schema=JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+  const faq=schema.find(s=>s["@type"]==="FAQPage").mainEntity;
+  assert.equal(faq.length,4);
+  for(const entry of faq) {
+    assert(html.includes("<h2>"+entry.name+"</h2>"));
+    assert(html.includes(entry.acceptedAnswer.text));
+  }
+  assert.match(faq[0].acceptedAnswer.text,/South Australia: 12:00–15:00 local time/);
+  assert.match(faq[1].acceptedAnswer.text,/Retailer 0, Retailer 2, Retailer 3/);
+  assert.doesNotMatch(faq[1].acceptedAnswer.text,/Retailer 1/);
+  assert.equal(mock.calls.length,1);
 });
