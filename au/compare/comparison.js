@@ -53,6 +53,18 @@ function offerCard(offer, recommended, shared) {
   if (Number.isSafeInteger(offer.variant_count) && offer.variant_count > 1) {
     card.append(node('p', '+' + (offer.variant_count - 1) + ' identical-price plan variants', 'estimate'));
   }
+  if (typeof offer.go_url === 'string') {
+    try {
+      const url = new URL(offer.go_url);
+      if (url.origin === 'https://elecz.com' && url.pathname === '/go/au-offer' &&
+          url.searchParams.get('zone') === 'AU' && url.searchParams.has('sig')) {
+        url.searchParams.set('src', 'web');
+        const link = node('a', 'View plan at retailer');
+        link.href = url.href;
+        card.append(link);
+      }
+    } catch { /* Offers with invalid link data do not get an order link. */ }
+  }
   return card;
 }
 

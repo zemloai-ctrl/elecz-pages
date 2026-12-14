@@ -139,3 +139,4 @@ Current AEMO wholesale spot prices, verified free electricity hours and sampled 
 - [SA](https://elecz.com/data/au/sa/) · [JSON](https://elecz.com/data/au/sa.json)
 - [TAS](https://elecz.com/data/au/tas/) · [JSON](https://elecz.com/data/au/tas.json)
 - [ACT](https://elecz.com/data/au/act/) · [JSON](https://elecz.com/data/au/act.json)
+- [Free electricity hours in Australia](https://elecz.com/data/au/free-electricity-hours/) ([JSON](https://elecz.com/data/au/free-electricity-hours.json))

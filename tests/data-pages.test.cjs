@@ -224,7 +224,7 @@ test("Australian catalog and all six HTML and JSON routes are discoverable",asyn
     assert(page.includes('"@type":"Dataset"'));
     assert(!page.includes("<script src"));
   }
-  assert.equal(mock.calls.filter(req=>new URL(req.url).pathname==="/signal/au-data-offers").length,12);
+  assert.equal(mock.calls.filter(req=>new URL(req.url).pathname==="/signal/au-data-offers").length,14);
   assert(!mock.calls.some(req=>new URL(req.url).pathname==="/signal/contract"));
   assert(!mock.calls.some(req=>new URL(req.url).pathname==="/signal/spot"&&new URL(req.url).searchParams.get("zone")==="AU-ACT"));
   assert.equal(mock.calls.filter(req=>new URL(req.url).pathname==="/signal/free-electricity-hours").length,1);
@@ -304,4 +304,31 @@ test("Australian HTML and JSON use the same public sample plans and recheck expi
   const stale=await(await mock.request("/data/au/vic.json")).json();
   assert(stale.offers.networks.every(n=>n.state==="unavailable"));
   assert(!mock.calls.some(req=>new URL(req.url).pathname==="/signal/contract"));
+});
+
+test("Australia FAQ chooses the lowest sampled offer and mirrors visible answers",async t=>{
+  const mock=install(t,{reply:async req=>{
+    const response=auFixture(req);
+    if(new URL(req.url).pathname!=="/signal/au-data-offers") return response;
+    const value=await response.json();
+    value.profiles.find(p=>p.network==="Powercor").offers[1].annual_supply_cost_aud=999;
+    return Response.json(value);
+  }});
+  const html=await(await mock.request("/data/au/vic/")).text();
+  const schema=JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+  const answer=schema.find(s=>s["@type"]==="FAQPage").mainEntity.at(-1).acceptedAnswer.text;
+  assert.match(answer,/Plan 1400 by Example, \$999.00\/year \(Powercor network, 4,500 kWh\/year\)/);
+  assert(html.includes(answer));
+  assert(html.includes("postcode 3220"));
+});
+
+test("Australian national free-hours routes use only the verified free-hours feed",async t=>{
+  const mock=install(t,{reply:auFixture});
+  const html=await(await mock.request("/data/au/free-electricity-hours/")).text();
+  assert(html.includes("Free Electricity in Australia – 3 Free Hours"));
+  assert(html.includes("Free Midday &lt;plan&gt;"));
+  const data=await(await mock.request("/data/au/free-electricity-hours.json")).json();
+  assert.equal(data.regions.length,6);
+  assert.equal(data.regions.find(r=>r.slug==="vic").offers.length,1);
+  assert(mock.calls.every(req=>new URL(req.url).pathname==="/signal/free-electricity-hours"));
 });

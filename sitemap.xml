@@ -177,4 +177,6 @@
   <url><loc>https://elecz.com/data/au/sa.json</loc></url>
   <url><loc>https://elecz.com/data/au/tas.json</loc></url>
   <url><loc>https://elecz.com/data/au/act.json</loc></url>
+  <url><loc>https://elecz.com/data/au/free-electricity-hours/</loc></url>
+  <url><loc>https://elecz.com/data/au/free-electricity-hours.json</loc></url>
 </urlset>
