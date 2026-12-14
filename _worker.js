@@ -949,14 +949,40 @@ async function auDataRoute(request, url, render, ctx, token) {
         ". These verified plans offer three free hours and up to 24 kWh per day. Check local times and eligibility below."
       : read.data ? "See the current verified free electricity hours by region below."
         : "Verified free electricity hours are temporarily unavailable.";
+    const windows = ["nsw","vic","qld","sa"].map(slug=>{
+      const region=regions.find(r=>r.slug===slug);
+      const scheme=slug==="vic"?"Midday Power Saver":"Solar Sharer";
+      const times=[...new Set(region.offers.filter(o=>o.plan_name.includes(scheme)).map(o=>{
+        const w=o.free_import_window;
+        return `${w.start_local}–${w.end_local_exclusive}`;
+      }))];
+      return `${slug==="nsw"?"NSW":region.name}: ${times.length?times.join(", ")+" local time":"no verified "+scheme+" hours in the current data"}`;
+    });
+    const retailers=[...new Set(regions.flatMap(r=>r.offers)
+      .filter(o=>o.plan_name.includes("Solar Sharer")).map(o=>o.retailer).filter(Boolean))].sort();
+    const questions=[
+      ["What time is free electricity available in NSW, Victoria, Queensland and South Australia?",
+        read.data ? windows.join("; ")+". Check your retailer’s plan and postcode for eligibility." : "Verified hours are temporarily unavailable."],
+      ["Which retailers offer the Solar Sharer Offer?",
+        retailers.length ? retailers.join(", ")+". Availability varies by plan and address." :
+          read.data?"The current data lists no verified Solar Sharer retailers.":"Verified retailer data is temporarily unavailable."],
+      ["Do I need solar panels to get free electricity hours?",
+        "You can get free electricity hours on Solar Sharer and Midday Power Saver without solar panels. These offers require a smart meter."],
+      ["What is the daily free electricity limit?",
+        "The Solar Sharer and Midday Power Saver offers described here provide up to 24 kWh of free electricity per day during the free hours. Check the rules of your plan."],
+    ];
+    const faq={"@context":"https://schema.org","@type":"FAQPage",mainEntity:questions.map(([name,text])=>({
+      "@type":"Question",name,acceptedAnswer:{"@type":"Answer",text},
+    }))};
     const body=`<h1>${escapeHtml(AU_FREE_TITLE)}</h1><p>${escapeHtml(summary)}</p>
       <p><a href="${AU_FREE_PATH}.json">JSON data</a></p>
+      ${questions.map(([question,answer])=>`<section><h2>${escapeHtml(question)}</h2><p>${escapeHtml(answer)}</p></section>`).join("")}
       ${regions.map(r=>`<section><h2>${escapeHtml(r.name)}</h2><a href="/data/au/${r.slug}/">Local prices and plans</a>
       ${r.offers.length?r.offers.map(o=>auFreeHtml(o,r.timezone)).join(""):read.data?"<p>No verified offers in the current dataset.</p>":"<p>Offer data is unavailable.</p>"}</section>`).join("")}`;
     return new Response(json?JSON.stringify({state:read.data?.state??"unavailable",checked_at:read.checked_at,
       source:AU_DATA_ORIGIN+"/signal/free-electricity-hours",regions}):auShell(AU_FREE_TITLE,summary,AU_FREE_PATH+"/",body,
-      {"@context":"https://schema.org","@type":"Dataset",name:AU_FREE_TITLE,
-        url:AU_DATA_ORIGIN+AU_FREE_PATH+"/",distribution:{"@type":"DataDownload",encodingFormat:"application/json",contentUrl:AU_DATA_ORIGIN+AU_FREE_PATH+".json"}}),{headers});
+      [{"@context":"https://schema.org","@type":"Dataset",name:AU_FREE_TITLE,
+        url:AU_DATA_ORIGIN+AU_FREE_PATH+"/",distribution:{"@type":"DataDownload",encodingFormat:"application/json",contentUrl:AU_DATA_ORIGIN+AU_FREE_PATH+".json"}},faq]),{headers});
   }
   if(index){
     const catalog=auCatalog();

@@ -341,3 +341,29 @@ test("Australian data reads authenticate upstream with the server binding only",
   assert(mock.calls.every(req=>req.headers.get("X-Elecz-Internal")==="worker-only"));
   assert(!(await response.text()).includes("worker-only"));
 });
+
+test("National free-hours FAQ mirrors visible answers and uses verified plan data",async t=>{
+  const mock=install(t,{reply:async req=>{
+    const response=auFixture(req);
+    const data=await response.json();
+    data.offers=["NSW","VIC","QLD","SA"].map((state,i)=>({
+      ...data.offers[0],market:"AU_"+state,retailer:"Retailer "+i,
+      plan_name:state==="VIC"?"Midday Power Saver":"Solar Sharer Offer",
+      free_import_window:{...data.offers[0].free_import_window,
+        start_local:state==="SA"?"12:00":"11:00",end_local_exclusive:state==="SA"?"15:00":"14:00"},
+    }));
+    return Response.json(data);
+  }});
+  const html=await(await mock.request("/data/au/free-electricity-hours/")).text();
+  const schema=JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+  const faq=schema.find(s=>s["@type"]==="FAQPage").mainEntity;
+  assert.equal(faq.length,4);
+  for(const entry of faq) {
+    assert(html.includes("<h2>"+entry.name+"</h2>"));
+    assert(html.includes(entry.acceptedAnswer.text));
+  }
+  assert.match(faq[0].acceptedAnswer.text,/South Australia: 12:00–15:00 local time/);
+  assert.match(faq[1].acceptedAnswer.text,/Retailer 0, Retailer 2, Retailer 3/);
+  assert.doesNotMatch(faq[1].acceptedAnswer.text,/Retailer 1/);
+  assert.equal(mock.calls.length,1);
+});
