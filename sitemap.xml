@@ -163,4 +163,18 @@
   <url><loc>https://elecz.com/data/se/se4/</loc></url>
   <url><loc>https://elecz.com/data/se/se4.json</loc></url>
   <url><loc>https://elecz.com/data/index.json</loc></url>
+  <url><loc>https://elecz.com/data/au/</loc></url>
+  <url><loc>https://elecz.com/data/au/nsw/</loc></url>
+  <url><loc>https://elecz.com/data/au/vic/</loc></url>
+  <url><loc>https://elecz.com/data/au/qld/</loc></url>
+  <url><loc>https://elecz.com/data/au/sa/</loc></url>
+  <url><loc>https://elecz.com/data/au/tas/</loc></url>
+  <url><loc>https://elecz.com/data/au/act/</loc></url>
+  <url><loc>https://elecz.com/data/au/index.json</loc></url>
+  <url><loc>https://elecz.com/data/au/nsw.json</loc></url>
+  <url><loc>https://elecz.com/data/au/vic.json</loc></url>
+  <url><loc>https://elecz.com/data/au/qld.json</loc></url>
+  <url><loc>https://elecz.com/data/au/sa.json</loc></url>
+  <url><loc>https://elecz.com/data/au/tas.json</loc></url>
+  <url><loc>https://elecz.com/data/au/act.json</loc></url>
 </urlset>
