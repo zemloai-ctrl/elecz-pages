@@ -59,7 +59,7 @@ function offerCard(offer, recommended, shared) {
       if (url.origin === location.origin && url.pathname === '/go/au-offer' &&
           url.searchParams.get('zone') === 'AU' && url.searchParams.has('sig')) {
         url.searchParams.set('src', 'web');
-        const link = node('a', 'View plan at retailer');
+        const link = node('a', offer.go_link_type === 'retailer_website' ? 'Visit retailer website' : 'View plan at retailer');
         link.href = url.href;
         card.append(link);
       }
