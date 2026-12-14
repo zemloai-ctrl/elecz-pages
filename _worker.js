@@ -826,7 +826,7 @@ function auFreeHtml(o, timezone) {
 function auNetworkHtml(n, timezone) {
   const rows=n.offers.map(o=>`<tr><td>${escapeHtml(o.supplier)}</td><td>${escapeHtml(o.name)}</td>
     <td>${escapeHtml(new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(o.annual_supply_cost_aud))}</td>
-    <td>${auLink(o.order_url,"View plan at retailer")||"Online ordering link unavailable"}</td></tr>`).join("");
+    <td>${auLink(o.order_url,o.go_link_type==="retailer_website"?"Visit retailer website":"View plan at retailer")||"Online ordering link unavailable"}</td></tr>`).join("");
   return `<section><h3>${escapeHtml(n.network)} · ${escapeHtml(n.postcode)}</h3>
     <p>Comparison checked ${auTime(n.checked_at,timezone)}.${n.meter_limitation?" "+escapeHtml(n.meter_limitation):""}</p>
     ${rows?`<table><thead><tr><th>Retailer</th><th>Plan</th><th>AUD/year incl. GST</th><th>Order</th></tr></thead><tbody>${rows}</tbody></table>`:
