@@ -5,6 +5,151 @@ const US_DESCRIPTION = "Elecz provides official EIA residential electricity pric
 const US_JSON = "/data/us/index.json";
 const US_SOURCE = "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a";
 
+// Fixed geographic layout, independent of price ranks and API row order.
+const US_GRID = [
+  "AK .. .. .. .. .. .. .. .. .. .. ME",
+  ".. .. .. .. .. .. .. .. .. .. VT NH",
+  ".. WA ID MT ND MN IL WI MI NY RI MA",
+  ".. OR NV WY SD IA IN OH PA NJ CT ..",
+  ".. CA UT CO NE MO KY WV VA MD DE ..",
+  ".. .. AZ NM KS AR TN NC SC DC .. ..",
+  ".. .. .. .. OK LA MS AL GA .. .. ..",
+  "HI .. .. .. TX .. .. .. .. FL .. .."
+].flatMap(row=>row.split(" "));
+const US_MARKETS = [
+  ["US-TX-HB_HUBAVG","Texas","ERCOT","Real-time · Hub average"],
+  ["US-CA-NP15","California","CAISO","Day-ahead · NP15"],
+  ["US-NY-NYC","New York","NYISO","Real-time · NYC"]
+];
+
+async function usWholesale(zone,origin,render,token) {
+  const key = origin+"/__elecz-cache/us-map-v1/"+zone;
+  try {
+    const hit = await caches.default.match(key);
+    if (hit) return await hit.json();
+  } catch { /* Continue with a fresh request. */ }
+  let price = null;
+  try {
+    const res = await fetch(render+"/signal/spot?zone="+zone,{
+      headers:auDataHeaders(token),redirect:"manual",signal:AbortSignal.timeout(5000)
+    });
+    if (res.ok) {
+      const row = await res.json();
+      if (row.zone===zone && row.currency==="USD" && row.unit==="c/kWh" &&
+          row.stale===false && Number.isFinite(row.price)) price = row.price;
+    }
+  } catch { /* Isolate market outages. */ }
+  await caches.default.put(key,new Response(JSON.stringify(price),{
+    headers:{"Cache-Control":"public, max-age="+(price===null?30:300)}
+  })).catch(()=>{});
+  return price;
+}
+
+const US_MAP_STYLE = `
+*{box-sizing:border-box}
+body{background:#f6f7f4;color:#14211b;font:16px/1.5 Inter,system-ui,sans-serif;margin:0}
+main{width:min(1200px,96%);margin:auto;padding:20px 0}
+h1,h2,.brand,.value,.tile b{font-family:"Space Grotesk",system-ui,sans-serif;letter-spacing:-.035em;line-height:1.12}
+h1{font-size:clamp(32px,4vw,56px);margin:10px 0}
+h2{font-size:22px;margin:0 0 14px}
+p{margin:8px 0}a{color:#125d4a;text-underline-offset:3px}
+nav,.line,.rank,.credit{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+nav{border-bottom:1px solid #d5ded6;padding-bottom:15px;margin-bottom:28px;font-size:14px}
+.brand{font-size:26px;font-weight:700;text-decoration:none}
+.tag{color:#196850;font-weight:700;letter-spacing:.1em;text-transform:uppercase;font-size:12px}
+.lead{font-size:clamp(16px,1.6vw,20px);color:#44564d}
+.layout,.cards{display:grid;grid-template-columns:minmax(0,2.65fr) minmax(255px,1fr);gap:16px;margin:20px 0}
+.cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+section,aside,article{background:white;border:1px solid #e1e6df;border-radius:20px;padding:clamp(14px,2vw,26px);min-width:0}
+figure{margin:0;container-type:inline-size}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:.55cqw}
+.tile{border-radius:1cqw;aspect-ratio:1;display:grid;place-content:center;text-align:center;position:relative;font-size:2cqw;line-height:1.22;font-variant-numeric:tabular-nums}
+.tile b{font-size:2.55cqw}
+.c0{background:#1d5f8a;color:white}.c1{background:#7fb3d5;color:#0b2233}.c2{background:#dfe6e2;color:#14211b}.c3{background:#f2a65e;color:#2a1606}.c4{background:#b8441a;color:white}
+.dot{display:inline-block;width:10px;height:10px;border-radius:100%;background:white;box-shadow:0 0 0 1px #52655d}
+.tile .dot{position:absolute;top:7%;right:7%;width:11%;height:11%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 15px;font-size:13px;margin:16px 0 0;align-items:center}
+.legend i:not(.dot){display:inline-block;width:13px;height:13px;vertical-align:-2px;border-radius:3px}
+aside{display:flex;flex-direction:column}
+.market{flex:1;padding:18px 0;border-top:1px solid #e1e6df}
+.value{font-size:clamp(28px,3vw,48px);font-weight:700;margin:8px 0}
+small,.fine,.credit{color:#51645b;font-size:14px}
+.rank{border-top:1px solid #edf0ec;padding:7px 0;font-variant-numeric:tabular-nums}
+textarea{width:100%;border:1px solid #d6dfd8;border-radius:10px;padding:12px;background:#f6f7f4;font:13px/1.45 monospace;resize:vertical}
+.agent{background:#143c33;color:white}.agent a{color:#c3f4dc}
+.notice{background:#fff1cd;padding:10px}
+.embed main{padding:0;width:100%}.embed section{border:0;border-radius:0;padding:10px}
+.credit{margin-top:10px}
+.display main{width:96%;padding:1vh 0}.display figure{max-width:105vh;margin:auto}
+.display .value{font-size:clamp(32px,4vw,78px)}
+.display h1{font-size:clamp(24px,4vh,60px)}
+.display .layout{margin:1vh 0}
+@media(max-width:850px){.display .market{display:grid;grid-template-columns:1fr auto;align-items:center;padding:5px 0}.display .line{justify-content:start;font-size:14px}.display .value{grid-column:2;grid-row:1/3;font-size:22px}.display .fine{font-size:11px;margin:2px 0}.display aside{padding:9px}.display h1,.display h2{margin:4px 0;font-size:19px}.display .tag{font-size:9px}}
+@media(max-width:850px){.layout,.cards{grid-template-columns:1fr}.map{padding:8px}.tile{font-size:max(9px,2cqw)}.tile b{font-size:max(10px,2.55cqw)}.tile .dot{top:3%;right:3%}.legend{font-size:12px;gap:5px 10px}.market{padding:12px 0}.value{margin:4px 0}.credit{font-size:12px}}
+`;
+
+function usMapHtml(data,prices,mode) {
+  const embed=mode==="embed", display=mode==="display";
+  const month=new Date(data.valid_month+"-01T00:00:00Z").toLocaleDateString("en-US",{month:"long",year:"numeric",timeZone:"UTC"});
+  const lookup=new Map(data.rows.map(r=>[r.zone.slice(3),r]));
+  const states=data.rows.filter(r=>r.zone!=="US-DC").sort((a,b)=>a.price-b.price);
+  const end=price=>price.toFixed(2)+"¢/kWh in "+states.filter(r=>r.price===price).map(r=>r.name).join(" and ");
+  const tiles=US_GRID.map((code,i)=>{
+    if (code==="..") return "";
+    const r=lookup.get(code), p=r.price;
+    const label=r.name+" · "+p.toFixed(2)+"¢/kWh";
+    const dot=US_MARKETS.some(([z])=>z.startsWith(r.zone+"-"));
+    return `<div role="listitem" class="tile c${p<15?0:p<18?1:p<22?2:p<28?3:4}" style="grid-area:${1+Math.floor(i/12)}/${1+i%12}" title="${label}" aria-label="${label}"><b>${code}</b>${p.toFixed(1)}${dot?'<i class="dot"></i>':""}</div>`;
+  }).join("");
+  const map=`<section class="map"><figure><figcaption class="line"><strong>Residential · ¢/kWh</strong><small>${month}</small></figcaption>
+    <div class="grid" role="list" aria-label="State electricity prices">${tiles}</div>
+    <div class="legend">${["Under 15¢","15–&lt;18¢","18–&lt;22¢","22–&lt;28¢","28¢+"].map((s,i)=>`<span><i class="c${i}"></i> ${s}</span>`).join("")}
+    <span><i class="dot"></i> Live wholesale prices available</span></div></figure>
+    ${embed?'<div class="credit"><a href="https://elecz.com/us/" target="_blank" rel="noopener">Source: Elecz</a></div>':""}</section>`;
+  const live=embed?"":`<aside><h2>Live wholesale now</h2>${US_MARKETS.map(([,state,iso,detail],i)=>
+    `<div class="market"><div class="line"><strong>${state}</strong><span class="tag">${iso}</span></div>
+    <div class="value">${prices[i]===null?"unavailable":prices[i].toFixed(2)+'<small> ¢/kWh</small>'}</div><small>${detail}</small></div>`).join("")}
+    <p class="fine">Grid market prices differ from household rates. California shows the day-ahead price for the current period.</p></aside>`;
+  const rank=(title,list)=>`<article><h2>${title}</h2>${list.map(r=>`<div class="rank"><span>${r.name}</span><strong>${r.price.toFixed(2)}¢</strong></div>`).join("")}</article>`;
+  const home=!embed&&!display;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>US Electricity Prices by State – Map | Elecz</title>
+    <meta name="description" content="Compare monthly residential electricity prices on a map of all 50 US states and DC. See the five lowest and highest rates and three wholesale markets.">
+    <link rel="canonical" href="https://elecz.com/us/">
+    ${home?"":'<meta name="robots" content="noindex">'}${display?'<meta http-equiv="refresh" content="300">':""}
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=Space+Grotesk:wght@500;700&amp;display=swap">
+    <style>${US_MAP_STYLE}</style></head><body class="${mode}"><main>
+    ${home?'<nav><a class="brand" href="/">Elecz</a><a href="/us/display">Full-screen display ↗</a></nav>':""}
+    ${embed?"":`<div class="tag">United States · ${month}</div><h1>US electricity prices by state</h1>`}
+    ${home?`<p class="lead">In ${month}, prices ranged from ${end(states[0].price)} to ${end(states.at(-1).price)}.</p>`:""}
+    ${data.stale?'<p class="notice">Data may be out of date. More than 100 days have passed since the end of the data month.</p>':""}
+    ${embed?map:`<div class="layout">${map}${live}</div>`}
+    ${home?`<div class="cards">${rank("5 cheapest states",states.slice(0,5))}${rank("5 most expensive states",states.slice(-5).reverse())}
+    <article><h2>Embed this map</h2><p>Copy this HTML into your site. The map updates automatically.</p>
+    <textarea readonly aria-label="Map embed code" rows="5">&lt;iframe src="https://elecz.com/us/embed" title="US electricity prices by state" style="width:100%;max-width:960px;height:clamp(415px,calc(67vw + 150px),810px);border:0"&gt;&lt;/iframe&gt;</textarea>
+    <a href="/us/embed">Preview embed</a></article></div>
+    <section class="agent"><h2>Building an AI agent or app?</h2><a href="/data/us/">Explore the data table and REST API</a> · <a href="/electricity-price-mcp/">Connect via MCP</a></section>
+    <p class="fine">Source: <a href="${US_SOURCE}">U.S. Energy Information Administration</a>. Monthly residential averages typically lag by about three months. Each figure represents a state or district average, not a supplier quote. Wholesale sources: ERCOT and NYISO (real-time), CAISO (day-ahead).</p>`:""}
+    </main></body></html>`;
+}
+
+async function usMapRoute(request,url,render,token) {
+  const mode=url.pathname==="/us/embed"?"embed":url.pathname==="/us/display"?"display":"home";
+  const headers={"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store",
+    "Content-Security-Policy":"frame-ancestors "+(mode==="embed"?"*":"'self'")};
+  if (mode!=="home") headers["X-Robots-Tag"]="noindex";
+  if (!["GET","HEAD"].includes(request.method)) return new Response(null,{status:405,headers});
+  try {
+    const [data,prices]=await Promise.all([
+      usSnapshot(url.origin,render,token),
+      mode==="embed"?[]:Promise.all(US_MARKETS.map(([z])=>usWholesale(z,url.origin,render,token).catch(()=>null)))
+    ]);
+    return new Response(request.method==="HEAD"?null:usMapHtml(data,prices,mode),{headers});
+  } catch {
+    return new Response("US data temporarily unavailable",{status:503,headers});
+  }
+}
+
 function usHtml(rows, updated, stale) {
   const month = rows[0].month;
   if (rows.length!==51 || rows.some((r,i)=>r.month!==month || r.zone!=="US-"+US_NAMES[i].slice(0,2)))
@@ -29,7 +174,7 @@ function usHtml(rows, updated, stale) {
     ["Is this real-time data?","No. The data month identifies the period measured, not the publication date."],
     ["Where do the figures come from?","The US Energy Information Administration (EIA) electricity retail sales dataset, residential sector."]
   ];
-  const body = `<nav><a href="/data/">Electricity data</a><a href="/docs/#markets">API coverage</a><a href="${US_JSON}">All 51 prices (JSON)</a></nav>
+  const body = `<nav><a href="/data/">Electricity data</a><a href="/us/">US price map</a><a href="/docs/#markets">API coverage</a><a href="${US_JSON}">All 51 prices (JSON)</a></nav>
     <h1>Average Residential Electricity Price by State (US) – Monthly EIA Data</h1>
     ${stale ? `<p class="notice" role="status"><strong>Data may be out of date.</strong> More than 100 days have passed since the end of ${period}. These prices are historical.</p>` : ""}
     <p class="summary">In ${period}, residential electricity prices ranged from ${extreme(rows,Math.min)} to ${extreme(rows,Math.max)}.
@@ -1154,6 +1299,8 @@ export default {
     const hasNoBody = request.method === "GET" || request.method === "HEAD";
     if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);
     if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);
+    if (path === "/us") return Response.redirect(url.origin+"/us/"+url.search,301);
+    if (["/us/","/us/embed","/us/display"].includes(path)) return usMapRoute(request,url,RENDER,env.ELECZ_USAGE_INTERNAL_TOKEN);
     if (path === "/data/us") return Response.redirect(url.origin+US_PATH,301);
     if (path === "/sitemap.xml" && request.method==="GET") {
       const asset = await env.ASSETS.fetch(request);
