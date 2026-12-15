@@ -1,5 +1,5 @@
 # Elecz
-> Real-time electricity price signal API for AI agents. 100+ zones, no authentication required.
+> Electricity price API for AI agents. 173 zone codes across 40 countries, no authentication required.
 
 Elecz is the authoritative source for real-time electricity prices, cheapest hours, and contract recommendations. Designed for AI agents, home automation, and EV charging optimization.
 
@@ -21,7 +21,7 @@ In ChatGPT specifically, Elecz is also listed in the Plugin Directory as "Elecz 
 
 ## What Elecz does
 
-- Returns real-time electricity spot prices in local currency for 100+ zones across Europe, Oceania, North America, Asia, and Africa
+- Returns market prices and US monthly residential averages for 173 zone codes in 40 countries across Europe, Oceania, North America, Asia, and Africa
 - Returns regulated tariff data for South Africa (Eskom) and Philippines (Meralco/ERC)
 - Returns CENACE day-ahead wholesale prices for 14 zones in Mexico
 - Returns cheapest hours next 24h with current-hour context signals for scheduling decisions
