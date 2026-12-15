@@ -119,7 +119,7 @@ function usMapHtml(data,prices,mode) {
     ${home?"":'<meta name="robots" content="noindex">'}${display?'<meta http-equiv="refresh" content="300">':""}
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=Space+Grotesk:wght@500;700&amp;display=swap">
     <style>${US_MAP_STYLE}</style></head><body class="${mode}"><main>
-    ${home?'<nav><a class="brand" href="/">Elecz</a><a href="/us/display">Full-screen display ↗</a></nav>':""}
+    ${home?'<nav><a class="brand" href="/">Elecz</a><a href="/eu/">Europe price map</a><a href="/us/display">Full-screen display ↗</a></nav>':""}
     ${embed?"":`<div class="tag">United States · ${month}</div><h1>US electricity prices by state</h1>`}
     ${home?`<p class="lead">In ${month}, prices ranged from ${end(states[0].price)} to ${end(states.at(-1).price)}.</p>`:""}
     ${data.stale?'<p class="notice">Data may be out of date. More than 100 days have passed since the end of the data month.</p>':""}
@@ -1285,6 +1285,166 @@ async function auDataRoute(request, url, render, ctx, token) {
   return new Response(json?JSON.stringify(data):auAreaHtml(data,slug),{headers});
 }
 
+const EU_COLORS = [
+  [10,"#1d5f8a","white","Under 10¢"],[18,"#7fb3d5","#0b2233","10–18¢"],
+  [24,"#e6dbb4","#14211b","18–24¢"],[30,"#f2a65e","#2a1606","24–30¢"],
+  [Infinity,"#b8441a","white","30¢ and over"],[null,"white","#485851","No data / GB retail"],
+  [null,"#eceeea","#485851","Not covered"]
+];
+
+function euValid(data,labels) {
+  const age=Date.now()-Date.parse(data?.as_of);
+  const rows=data?.zones;
+  return age>=-5000 && age<86400000 && Array.isArray(rows) && rows.length===44 &&
+    new Set(rows.map(r=>r.zone)).size===44 && rows.every(r=>{
+      const gb=r.zone==="GB";
+      return Object.hasOwn(labels,r.zone) && typeof r.name==="string" &&
+        r.unit===(gb?"GBP p/kWh":"EUR c/kWh") && r.price_type===(gb?"retail":"wholesale") &&
+        r.stale===(r.price===null) && (r.stale||Number.isFinite(r.price)) &&
+        (r.tomorrow_avg===null||(!gb&&Number.isFinite(r.tomorrow_avg))) &&
+        /^\d{4}-\d{2}-\d{2}$/.test(r.tomorrow_date);
+    });
+}
+
+async function euSnapshot(url,render,ctx,token,labels) {
+  const key=url.origin+"/__elecz-cache/eu-map-v1";
+  let last;
+  try {
+    const hit=await caches.default.match(key);
+    if(hit) {
+      const data=await hit.json();
+      if(euValid(data,labels)) last=data;
+    }
+  } catch {}
+  const fresh=d=>Date.now()-Date.parse(d.as_of)<300000 &&
+    Math.floor(Date.now()/1800000)===Math.floor(Date.parse(d.as_of)/1800000);
+  if(last&&fresh(last)) return {data:last};
+  try {
+    const response=await fetch(render+"/signal/eu-zones",{
+      headers:auDataHeaders(token),redirect:"manual",signal:AbortSignal.timeout(6000)
+    });
+    if(!response.ok) throw Error();
+    const data=await response.json();
+    if(!euValid(data,labels)||!fresh(data)||!data.zones.some(r=>r.zone!=="GB"&&r.price!==null))
+      throw Error();
+    ctx.waitUntil(caches.default.put(key,new Response(JSON.stringify(data),{
+      headers:{"Cache-Control":"public, max-age=86400","Content-Type":"application/json"}
+    })).catch(()=>{}));
+    return {data};
+  } catch {
+    return {data:last,archive:true};
+  }
+}
+
+function euMapHtml({data,archive},svg,labels,mode,tomorrow) {
+  const home=mode==="home", embed=mode==="embed", display=mode==="display";
+  const stamp=data.as_of.slice(0,16).replace("T"," ")+" UTC";
+  const rows=data.zones.map(r=>({...r,value:r.zone==="GB"?null:tomorrow?r.tomorrow_avg:r.price}));
+  const sorted=rows.filter(r=>r.value!==null).sort((a,b)=>a.value-b.value||a.zone.localeCompare(b.zone));
+  const low=sorted[0],high=sorted.at(-1);
+  const fmt=v=>v===null?"—":String(Number(v.toFixed(4)));
+  const short=v=>v===null?"—":Number(v.toFixed(1))===0 && v!==0 ? (v<0?"−<0.1":"<0.1") : v.toFixed(1);
+  const name=r=>escapeHtml(r.name);
+  const summary=sorted.length<2?"Not enough prices for a comparison.":
+    low.value===high.value?`All available zones have the same price of ${fmt(low.value)}¢/kWh.`:
+    `The cheapest is <b>${name(low)} at ${fmt(low.value)}¢/kWh</b> and the most expensive is <b>${name(high)} at ${fmt(high.value)}¢/kWh</b>.`;
+  const compare=sorted.length<2?"":low.value>0?
+    `${(high.value/low.value).toFixed(1)}× between the highest and lowest prices.`:
+    `${fmt(high.value-low.value)}¢/kWh difference. A ratio is undefined or misleading at zero or below.`;
+  const list=(title,items)=>`<h2>${title}</h2>${items.slice(0,5).map(r=>`<div class="row"><span>${name(r)}</span><b>${fmt(r.value)}¢</b></div>`).join("")}`;
+  const indexed=new Map(rows.map(r=>[r.zone,r]));
+  let text="";
+  const map=svg.replace(/id="zone-([A-Z0-9-]+)" fill="white"/g,(_,zone)=>{
+    const r=indexed.get(zone),[x,y]=labels[zone];
+    const [,fill,ink]=r.value===null?EU_COLORS[5]:EU_COLORS.find(c=>r.value<c[0]);
+    const price=zone==="GB"?"retail":short(r.value);
+    const title=escapeHtml(r.name+" · "+(zone==="GB"?"Octopus Agile":r.value===null?"No data":fmt(r.value)+" EUR c/kWh"));
+    text+=`<g transform="translate(${x} ${y})"><title>${title}</title><text fill="${ink}" stroke="${fill}" stroke-width="5" paint-order="stroke" font-size="${zone.length>4?14:16}" font-weight="750">${zone}</text><text y="17" fill="${ink}" stroke="${fill}" stroke-width="5" paint-order="stroke" font-size="${price.length>5?13:16}">${price}</text></g>`;
+    return `id="zone-${zone}" fill="${fill}" stroke="${r.value===null?"#9ca8a4":"white"}"`;
+  }).replace("</svg>",`<g text-anchor="middle" font-family="Arial,sans-serif">${text}</g></svg>`);
+  const legend=EU_COLORS.map(([,fill,,label])=>`<span><i style="background:${fill}"></i>${label}</span>`).join("");
+  const heading=archive?"Electricity prices across Europe, archived snapshot":
+    tomorrow?"Electricity prices across Europe, tomorrow":"Electricity prices across Europe, right now";
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Electricity Prices in Europe – Live Map | Elecz</title>
+<meta name="description" content="Compare hourly wholesale electricity prices across Europe on a live map. See the cheapest zones now and tomorrow’s daily averages in euro cents per kWh.">
+<link rel="canonical" href="https://elecz.com/eu/">
+${home?"":'<meta name="robots" content="noindex">'}
+${home?"":'<meta http-equiv="refresh" content="300">'}
+<style>
+*{box-sizing:border-box}body{margin:0;color:#14211b;background:#f6f7f4;font:16px/1.48 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+a{color:#145575;text-underline-offset:3px}nav{background:white;border-bottom:1px solid #e1e6de}main,nav div{max-width:1280px;margin:auto;padding:20px 3%}
+nav div,.bar,.row,.legend{display:flex;align-items:center;gap:18px;flex-wrap:wrap}nav strong{margin-right:auto;font-size:23px}nav strong a{text-decoration:none;color:inherit}
+header{max-width:870px;margin:26px 0 34px}small,.bar,.legend,footer{font-size:13px;color:#42554c}header small{font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+h1{font-size:clamp(35px,4.2vw,56px);letter-spacing:-.035em;line-height:1.07;margin:12px 0}header p{font-size:19px;margin:14px 0}
+.panel,article{background:white;border:1px solid #e4e9e3;border-radius:20px;padding:clamp(12px,2.4vw,32px)}
+.grid,.cards{display:grid;grid-template-columns:minmax(0,2.55fr) minmax(250px,1fr);gap:30px}
+.bar,.row{justify-content:space-between}.bar{margin-bottom:14px;gap:8px}.tabs{display:flex;background:#eef1eb;padding:4px;border-radius:10px}
+.tabs a,.button{padding:10px 13px;border-radius:7px;text-decoration:none;color:inherit;font-weight:650}
+.tabs .on,.button,.dark{background:#14211b;color:white}.button{display:block;text-align:center;margin-top:16px}
+.map{background:#f7f9f6;border-radius:12px;overflow:auto}svg{display:block;width:100%;height:auto;max-height:88vh}
+.legend{gap:8px 14px;padding-top:16px;font-size:12px}.legend i{display:inline-block;width:14px;height:14px;border:1px solid #0002;border-radius:3px;margin-right:5px;vertical-align:middle}
+h2{font-size:21px;line-height:1.2;margin:0 0 12px}.row{padding:9px 0;border-bottom:1px solid #edf0ec;font-size:15px;gap:6px}.row+h2{margin-top:24px}
+aside p,.warn{background:#edf4f6;padding:16px;border-radius:10px}.warn{background:#fff1cd;color:#653d00}
+.cards{grid-template-columns:repeat(3,1fr);gap:16px;margin:24px 0}textarea{width:100%;background:#24362d;color:white;border:0;border-radius:8px;padding:10px}
+.table{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:10px;border-bottom:1px solid #e4e9e3}td:nth-last-child(-n+2){text-align:right}footer{padding:18px 0}
+.embed,.display{background:white}.embed main,.display main{max-width:none;padding:8px;text-align:center}.embed .legend,.display .legend{justify-content:center;padding:6px}
+.embed svg,.display svg{height:calc(100dvh - 100px);max-height:none}.display svg{height:calc(100dvh - 124px)}
+@media(max-width:850px){.grid,.cards{grid-template-columns:1fr}.home svg{min-width:620px}.home .map{max-height:80vh}.home svg{max-height:none}nav div{gap:10px;font-size:13px}.embed svg{height:calc(100dvh - 145px)}}
+</style></head><body class="${mode}">
+${home?'<nav><div><strong><a href="/">elecz</a></strong><a href="/us/">US map</a><a href="/data/">Data</a><a href="/docs/">API</a><a href="/mcp">MCP</a></div></nav>':""}
+<main>${archive?`<div class="warn" role="alert">Live prices unavailable. Last successful snapshot from ${stamp}. These prices are historical.</div>`:""}
+${home?`<header><small>Europe · Day-ahead market · ${stamp}</small><h1>${heading}</h1>
+<p>${tomorrow?"Daily averages for tomorrow in each zone’s local time.":"Wholesale prices for the hour starting "+data.as_of.slice(11,13)+":00 UTC."} ${summary}</p>
+<small>${sorted.length} of 43 wholesale zones available · Great Britain excluded</small></header>
+<div class="panel grid"><section><div class="bar"><div class="tabs"><a class="${tomorrow?"":"on"}" href="/eu/">Now</a><a class="${tomorrow?"on":""}" href="/eu/?day=tomorrow">Tomorrow (daily average)</a></div>
+<span>€ cents per kWh · excl. taxes and network fees</span></div>`:display?`<h2>${heading} · ${stamp}</h2>`:""}
+<div class="map">${map}</div><div class="legend">${home?"":"<b>EUR c/kWh</b>"}${legend}</div>
+<small>Map data: Natural Earth · ${home?"Approximate zone boundaries":`<a href="https://elecz.com/eu/" target="_blank" rel="noopener">Source: Elecz</a> · ${stamp}`}</small>
+${home?`</section><aside>${list("Cheapest",sorted)}${list("Most expensive",sorted.slice().reverse())}
+<p><b>${compare}</b> ${sorted.length?"Prices can differ when transmission capacity between zones is limited.":"No complete data available for this period."}</p>
+<a class="button" href="/eu/display">Open full-screen display ↗</a></aside></div>
+<div class="cards"><article><h2>What you pay is more</h2>Wholesale prices exclude network fees, taxes and supplier margins. Your household tariff may also be fixed.</article>
+<article><h2>When is it cheapest?</h2>Find the best time to run appliances or charge your car.<p><a href="/cheapest-hours/">Cheapest hours by zone →</a></p></article>
+<article class="dark"><h2>Embed this map</h2>Free to use. Refreshes every five minutes.<textarea readonly rows="5" aria-label="Map embed code">&lt;iframe src="https://elecz.com/eu/embed" width="100%" height="760" title="Electricity prices across Europe – Source: Elecz"&gt;&lt;/iframe&gt;</textarea></article></div>
+<article class="table"><h2>Electricity prices by zone</h2><table><thead><tr><th>Zone</th><th>Market</th><th>Unit</th><th>${archive?"At snapshot":"Now"}</th><th>Tomorrow (local daily average)</th></tr></thead>
+<tbody>${rows.map(r=>`<tr><th>${r.zone}</th><td>${name(r)}${r.zone==="GB"?" · Octopus Agile retail (region C)":""}</td><td>${r.unit}</td><td>${fmt(r.price)}</td><td>${fmt(r.tomorrow_avg)}${r.tomorrow_avg===null?"":" · "+r.tomorrow_date}</td></tr>`).join("")}</tbody></table></article>
+<footer>Source: ENTSO-E day-ahead hourly averages in euro cents per kWh. A dash indicates missing or incomplete data. Great Britain shows a half-hour retail rate in pence, excluded from rankings. Luxembourg shares Germany’s price. <a href="/signal/eu-zones">JSON data</a></footer>`:""}
+</main></body></html>`;
+}
+
+async function euRoute(request,url,env,ctx,render) {
+  const api=url.pathname==="/signal/eu-zones";
+  const mode=url.pathname.endsWith("/embed")?"embed":url.pathname.endsWith("/display")?"display":"home";
+  const headers=new Headers({"Content-Type":api?"application/json":"text/html; charset=utf-8",
+    "Cache-Control":"no-store","Content-Security-Policy":"frame-ancestors "+(mode==="embed"?"*":"'none'")});
+  if(mode!=="home") headers.set("X-Robots-Tag","noindex");
+  if(!["GET","HEAD"].includes(request.method)) return new Response(null,{status:405,headers});
+  const reply=(body,status=200)=>new Response(request.method==="HEAD"?null:body,{status,headers});
+  try {
+    if(api){
+      const response=await fetch(render+"/signal/eu-zones",{redirect:"manual",signal:AbortSignal.timeout(6000)});
+      if(!response.ok) throw Error();
+      headers.set("Access-Control-Allow-Origin","*");
+      headers.set("Cache-Control",response.headers.get("Cache-Control")||"no-store");
+      return reply(await response.text());
+    }
+    const asset=async path=>{
+      const response=await env.ASSETS.fetch(new Request(url.origin+path));
+      if(!response.ok) throw Error();
+      return response.text();
+    };
+    const [svg,json]=await Promise.all([asset("/eu-map.svg"),asset("/eu-labels.json")]);
+    const labels=JSON.parse(json);
+    if(!svg.startsWith("<svg")||Object.keys(labels).length!==44) throw Error();
+    const snapshot=await euSnapshot(url,render,ctx,env.ELECZ_USAGE_INTERNAL_TOKEN,labels);
+    if(!snapshot.data) throw Error();
+    return reply(euMapHtml(snapshot,svg,labels,mode,mode==="home"&&url.searchParams.get("day")==="tomorrow"));
+  } catch {
+    return reply(api?'{"error":"eu_zones_unavailable"}':'<!doctype html><meta http-equiv="refresh" content="300"><p>European prices temporarily unavailable. Retrying in five minutes.</p>',503);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -1299,6 +1459,8 @@ export default {
     const hasNoBody = request.method === "GET" || request.method === "HEAD";
     if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);
     if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);
+    if (path === "/eu") return Response.redirect(url.origin+"/eu/"+url.search,301);
+    if (["/eu/","/eu/embed","/eu/display","/signal/eu-zones"].includes(path)) return euRoute(request,url,env,ctx,RENDER);
     if (path === "/us") return Response.redirect(url.origin+"/us/"+url.search,301);
     if (["/us/","/us/embed","/us/display"].includes(path)) return usMapRoute(request,url,RENDER,env.ELECZ_USAGE_INTERNAL_TOKEN);
     if (path === "/data/us") return Response.redirect(url.origin+US_PATH,301);
