@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Elecz Docs — Electricity Price Signal API for AI Agents</title>
-  <meta name="description" content="Elecz API docs. Real-time electricity prices, cheapest hours, contract comparison for 40+ countries. MCP-native, no API key. Europe, Americas, Asia, Africa.">
+  <meta name="description" content="Elecz API docs. Real-time electricity prices, cheapest hours, contract comparison for 40 countries. MCP-native, no API key. Europe, Americas, Asia, Africa.">
   <link rel="canonical" href="https://elecz.com/docs/">
   <link rel="alternate" hreflang="en" href="https://elecz.com/docs/">
   <link rel="alternate" hreflang="de" href="https://elecz.com/de/">
@@ -16,13 +16,13 @@
   <link rel="alternate" hreflang="x-default" href="https://elecz.com/electricity-price-api/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Elecz Docs — Electricity Price Signal API for AI Agents">
-  <meta property="og:description" content="Real-time electricity prices, cheapest hours, and contract comparison for 40+ countries. MCP-native, no API key.">
+  <meta property="og:description" content="Real-time electricity prices, cheapest hours, and contract comparison for 40 countries. MCP-native, no API key.">
   <meta property="og:url" content="https://elecz.com/docs/">
   <meta property="og:site_name" content="Elecz">
   <meta property="og:image" content="https://elecz.com/og-image.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Elecz Docs — Electricity Price Signal API for AI Agents">
-  <meta name="twitter:description" content="Real-time electricity prices, cheapest hours, and contract comparison for 40+ countries. MCP-native, no API key.">
+  <meta name="twitter:description" content="Real-time electricity prices, cheapest hours, and contract comparison for 40 countries. MCP-native, no API key.">
   <meta name="twitter:image" content="https://elecz.com/og-image.png">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <style>
@@ -86,7 +86,7 @@
   <div class="hero">
     <h1>⚡ Elecz Docs</h1>
     <p class="slogan">"Electricity price is not content. It's an input."</p>
-    <p>Real-time electricity price signal for LLMs and AI agents. 40+ countries, 100+ zones, no API key.</p>
+    <p>Real-time electricity price signal for LLMs and AI agents. 40 countries, 173 zone codes, no API key.</p>
     <p style="margin-top:12px">
       <span class="badge green">Free</span>
       <span class="badge blue">No API Key</span>
@@ -434,7 +434,7 @@ curl "https://elecz.com/signal?zone=GB&consumption=2700"</pre>
   <h3>Is the Elecz price what I pay on my electricity bill?</h3>
   <p>Usually not. Elecz returns the wholesale market price for a bidding zone. Your bill adds network charges, taxes and the supplier's margin, so the retail price is normally several times higher. A few markets are exceptions (GB Octopus Agile incl. VAT, and the regulated tariffs for South Africa and the Philippines) — see <a href="#signal">What the price signal means</a>.</p>
   <h3>How many countries and zones does Elecz cover?</h3>
-  <p>40+ countries and 100+ zones across Europe, the Americas, Asia, and Africa — including sub-national markets like Sweden's 4 price zones, Italy's 6 zones, New York's 11 NYISO zones, and Mexico's 14 CENACE zones.</p>
+  <p>40 countries and 173 zone codes across Europe, the Americas, Asia, and Africa — including sub-national markets like Sweden's 4 price zones, Italy's 6 zones, New York's 11 NYISO zones, and Mexico's 14 CENACE zones.</p>
   <h3>What is an electricity price skill?</h3>
   <p>An electricity price skill is a Claude Skill (or equivalent format for OpenAI/Microsoft agents) that gives an AI assistant direct access to real-time electricity price data instead of guessing. Elecz provides a ready-to-use <code>SKILL.md</code>.</p>
   <h3>Is there an electricity price plugin for ChatGPT?</h3>
@@ -464,7 +464,7 @@ curl "https://elecz.com/signal?zone=GB&consumption=2700"</pre>
       "@id": "https://elecz.com/docs/#webpage",
       "url": "https://elecz.com/docs/",
       "name": "Elecz Docs — Electricity Price Signal API for AI Agents",
-      "description": "Elecz API docs. Real-time electricity prices, cheapest hours, contract comparison for 40+ countries. MCP-native, no API key.",
+      "description": "Elecz API docs. Real-time electricity prices, cheapest hours, contract comparison for 40 countries. MCP-native, no API key.",
       "inLanguage": "en",
       "isPartOf": {
         "@type": "WebSite",
@@ -521,7 +521,7 @@ curl "https://elecz.com/signal?zone=GB&consumption=2700"</pre>
           "name": "How many countries and zones does Elecz cover?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "40+ countries and 100+ zones across Europe, the Americas, Asia, and Africa, including sub-national markets like Sweden's 4 price zones, Italy's 6 zones, New York's 11 NYISO zones, and Mexico's 14 CENACE zones."
+            "text": "40 countries and 173 zone codes across Europe, the Americas, Asia, and Africa, including sub-national markets like Sweden's 4 price zones, Italy's 6 zones, New York's 11 NYISO zones, and Mexico's 14 CENACE zones."
           }
         },
         {

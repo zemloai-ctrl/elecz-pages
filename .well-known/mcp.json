@@ -1,13 +1,13 @@
 {
   "name": "Elecz",
-  "description": "Real-time electricity price signal API for AI agents. 100+ zones, no authentication required.",
+  "description": "Electricity price API for AI agents. 173 zone codes across 40 countries, no authentication required.",
   "url": "https://elecz.com/mcp",
   "transport": "streamable-http",
   "auth": "none",
   "tools": [
     {
       "name": "spot_price",
-      "description": "Current electricity price for any supported zone"
+      "description": "Market price or monthly US residential average by zone code"
     },
     {
       "name": "cheapest_hours",
