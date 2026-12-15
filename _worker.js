@@ -1,3 +1,135 @@
+const US_NAMES = "AL Alabama|AK Alaska|AZ Arizona|AR Arkansas|CA California|CO Colorado|CT Connecticut|DE Delaware|DC Washington DC|FL Florida|GA Georgia|HI Hawaii|ID Idaho|IL Illinois|IN Indiana|IA Iowa|KS Kansas|KY Kentucky|LA Louisiana|ME Maine|MD Maryland|MA Massachusetts|MI Michigan|MN Minnesota|MS Mississippi|MO Missouri|MT Montana|NE Nebraska|NV Nevada|NH New Hampshire|NJ New Jersey|NM New Mexico|NY New York|NC North Carolina|ND North Dakota|OH Ohio|OK Oklahoma|OR Oregon|PA Pennsylvania|RI Rhode Island|SC South Carolina|SD South Dakota|TN Tennessee|TX Texas|UT Utah|VT Vermont|VA Virginia|WA Washington|WV West Virginia|WI Wisconsin|WY Wyoming".split("|");
+const US_PATH = "/data/us/";
+const US_DESCRIPTION = "Elecz provides official EIA residential electricity price data for all 50 US states and Washington DC through a free REST API and MCP. Monthly averages are updated automatically.";
+
+async function usBatch(states, render, token) {
+  const rows = [];
+  for (let i=0; i<states.length; i+=4) {
+    rows.push(...await Promise.all(states.slice(i,i+4).map(async state => {
+      const zone = "US-" + state.slice(0,2);
+      const response = await fetch(render+"/signal/spot?zone="+zone, {
+        headers:auDataHeaders(token), redirect:"error", signal:AbortSignal.timeout(6000)
+      });
+      if (!response.ok) throw Error("Spot unavailable");
+      const d = await response.json();
+      if (d.zone!==zone || d.currency!=="USD" || d.unit!=="c/kWh" ||
+          d.price_type!=="retail_average" || d.sector!=="residential" ||
+          d.stale!==false || d.fallback!==false || !Number.isFinite(d.price) ||
+          d.price<5 || d.price>60 || !/^\d{4}-(0[1-9]|1[012])$/.test(d.valid_month))
+        throw Error("Invalid EIA response");
+      return {zone,name:state.slice(3),price:d.price,month:d.valid_month};
+    })));
+  }
+  return rows;
+}
+
+const US_JSON = "/data/us/index.json";
+const US_SOURCE = "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a";
+
+function usHtml(rows, updated) {
+  const month = rows[0].month;
+  if (rows.length!==51 || rows.some((r,i)=>r.month!==month || r.zone!=="US-"+US_NAMES[i].slice(0,2)))
+    throw Error("Incomplete EIA month");
+  const title = "US Electricity Prices by State – EIA Data, API & MCP | Elecz";
+  const source = US_SOURCE;
+  const period = new Date(month+"-01T00:00:00Z").toLocaleDateString("en-US",{month:"long",year:"numeric",timeZone:"UTC"});
+  const states = rows.filter(r=>r.zone!=="US-DC");
+  function extreme(list, fn) {
+    const price = fn(...list.map(r=>r.price));
+    return price.toFixed(2)+"¢/kWh in "+list.filter(r=>r.price===price).map(r=>r.name).join(" and ");
+  }
+  const faq = [
+    ["What is the average electricity price in each US state?", `The table lists EIA household averages for every state and Washington DC in ${period}. Ohio averaged ${rows.find(r=>r.zone==="US-OH").price.toFixed(2)}¢/kWh.`],
+    ["Which US state has the cheapest electricity?",`The lowest state residential average in ${period} was ${extreme(states,Math.min)}.`],
+    ["Which US state has the most expensive electricity?",`The highest state residential average in ${period} was ${extreme(states,Math.max)}.`],
+    ["Is there a free US electricity price API?","Yes. Request https://elecz.com/signal/spot?zone=US-OH for Ohio. No API key is required."],
+    ["How can AI agents access US electricity prices?","Read /data/us/index.json for all 51 areas or call spot_price with a US-XX code. Cite valid_month and US cents per kWh."],
+    ["Is there an electricity price MCP server for ChatGPT?","Yes. Elecz exposes spot_price at https://elecz.com/mcp. Ask for the residential average for a named state."],
+    ["How often are US electricity prices updated?","EIA publishes monthly statistics with a delay. Elecz checks daily and refreshes this page on demand after four hours."],
+    ["What is the difference between residential and wholesale electricity prices?","Residential averages describe household electricity sales. Wholesale prices reflect grid market trades for specific periods and locations."],
+    ["Is this real-time data?","No. The data month identifies the period measured, not the publication date."],
+    ["Where do the figures come from?","The US Energy Information Administration (EIA) electricity retail sales dataset, residential sector."]
+  ];
+  const body = `<nav><a href="/data/">Electricity data</a><a href="/docs/#markets">API coverage</a><a href="${US_JSON}">All 51 prices (JSON)</a></nav>
+    <h1>Average Residential Electricity Price by State (US) – Monthly EIA Data</h1>
+    <p class="summary">In ${period}, residential electricity prices ranged from ${extreme(rows,Math.min)} to ${extreme(rows,Math.max)}.
+    The <a href="${source}">US Energy Information Administration (EIA)</a> reports monthly household averages for all 50 states and Washington DC.</p>
+    <p>Data month <strong>${month}</strong> · Page last updated <time datetime="${updated}">${updated}</time> (UTC)</p>
+    <p>These figures describe a past month. They are not live wholesale prices or individual electricity offers.
+    Taxes and fees on your bill may differ.</p>
+    <div class="scroll"><table><caption>Average residential electricity prices · ${month}</caption>
+    <thead><tr><th scope="col">State or district</th><th scope="col">Zone</th><th scope="col">US cents/kWh</th><th scope="col">Data month</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr><th scope="row">${r.name}</th><td><a href="/signal/spot?zone=${r.zone}">${r.zone}</a></td><td style="font-variant-numeric:tabular-nums">${r.price.toFixed(2)}</td><td>${month}</td></tr>`).join("")}</tbody></table></div>
+    <h2>How can I get electricity prices by state through an API?</h2><p>Use the two-letter state code after US-. Read valid_month before quoting a price. No API key required.</p>
+    <p>REST · <a href="/signal/spot?zone=US-OH">GET https://elecz.com/signal/spot?zone=US-OH</a></p>
+    <p><a href="/electricity-price-mcp/">MCP</a> · https://elecz.com/mcp</p>
+    <pre class="scroll">{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"spot_price","arguments":{"zone":"US-OH"}}}</pre>
+    <h2>Where can I find US wholesale electricity prices?</h2><p>Use longer zone codes for grid prices. Examples include
+    <a href="/signal/spot?zone=US-TX-HB_HUBAVG">Texas · ERCOT real-time hub average</a>,
+    <a href="/signal/spot?zone=US-CA-NP15">California · CAISO day-ahead NP15</a> and
+    <a href="/signal/spot?zone=US-NY-NYC">New York · NYISO real-time NYC</a>.
+    <a href="/docs/#cities">Find more wholesale zones</a>.</p>
+    <h2>Frequently asked questions</h2>
+    ${faq.map(([q,a])=>`<h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p>`).join("")}`;
+  return dataShell(title,US_DESCRIPTION,US_PATH,body,[{
+    "@context":"https://schema.org","@type":"Dataset",name:title,description:US_DESCRIPTION,
+    url:"https://elecz.com/data/us/",temporalCoverage:month,spatialCoverage:"United States",
+    dateModified:updated,distribution:[
+      {"@type":"DataDownload",encodingFormat:"application/json",contentUrl:"https://elecz.com"+US_JSON},
+      {"@type":"DataDownload",name:"Ohio REST example",encodingFormat:"application/json",contentUrl:"https://elecz.com/signal/spot?zone=US-OH"}
+    ],
+    variableMeasured:"Residential electricity price (US cents/kWh)",isBasedOn:source,
+    creator:{"@type":"Organization",name:"U.S. Energy Information Administration",url:"https://www.eia.gov/"}
+  },{"@context":"https://schema.org","@type":"FAQPage",mainEntity:faq.map(([name,text])=>({
+    "@type":"Question",name,acceptedAnswer:{"@type":"Answer",text}
+  }))}], "Source: U.S. Energy Information Administration · Monthly residential averages.");
+}
+
+// Two bounded requests keep even a cold fill below 50 subrequests per invocation.
+// Fixed keys ignore tracking parameters. Never serve a partial or mixed month.
+async function usRoute(request,url,render,token) {
+  if (!["GET","HEAD"].includes(request.method)) return new Response(null,{status:405});
+  const cache = caches.default;
+  const key = url.origin+US_PATH;
+  const target = url.origin+url.pathname;
+  const part = key+"?internal=eia-first";
+  const fail = key+"?internal=eia-retry";
+  const unavailable = () => new Response("US data temporarily unavailable",{
+    status:503,headers:{"Cache-Control":"no-store","Retry-After":"300"}});
+  try {
+    const hit = await cache.match(target);
+    if (hit) return request.method==="HEAD" ? new Response(null,hit) : hit;
+    if (await cache.match(fail)) return unavailable();
+    const first = await cache.match(part);
+    if (!first) {
+      if (url.searchParams.has("continue")) return unavailable();
+      const rows = await usBatch(US_NAMES.slice(0,26),render,token);
+      await cache.put(part,new Response(JSON.stringify(rows),{headers:{"Cache-Control":"public, max-age=600"}}));
+      return new Response(null,{status:302,headers:{Location:url.pathname+"?continue=1","Cache-Control":"no-store"}});
+    }
+    const rows = (await first.json()).concat(await usBatch(US_NAMES.slice(26),render,token));
+    const dateKey = key+"?internal=eia-date";
+    const previous = await cache.match(dateKey);
+    const stamp = previous && await previous.json();
+    const month = rows[0].month;
+    const updated = stamp?.month===month ? stamp.updated : new Date().toISOString().slice(0,10);
+    const html = usHtml(rows,updated);
+    const data = JSON.stringify({source:US_SOURCE,valid_month:month,dateModified:updated,
+      currency:"USD",unit:"US cents/kWh",price_type:"retail_average",sector:"residential",rows});
+    const response = (body,type) => new Response(body,{headers:{"Content-Type":type+"; charset=utf-8",
+      "Cache-Control":"public, max-age=14400"}});
+    const page = response(html,"text/html"), json = response(data,"application/json");
+    await cache.put(key,page.clone());
+    await cache.put(url.origin+US_JSON,json.clone());
+    await cache.put(dateKey,new Response(JSON.stringify({month,updated}),{headers:{"Cache-Control":"public, max-age=7776000"}}));
+    const result = url.pathname===US_JSON ? json : page;
+    return request.method==="HEAD" ? new Response(null,result) : result;
+  } catch {
+    await cache.put(fail,new Response("retry",{headers:{"Cache-Control":"public, max-age=300"}})).catch(()=>{});
+    return unavailable();
+  }
+}
+
 const IT_OFFER_CONSUMPTIONS = [1500, 2700, 4000];
 const IT_NUMBER = new Intl.NumberFormat("it-IT", { useGrouping: "always" });
 const IT_EUROS = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" });
@@ -586,9 +718,9 @@ function dataDataset(area,market=DATA_MARKETS.find(m=>m.areas.includes(area))) {
 }
 function dataCatalog(markets=DATA_MARKETS){return {"@context":"https://schema.org","@type":"DataCatalog",name:"Elecz electricity price data",
   url:"https://elecz.com/data/",dataset:markets.flatMap(m=>m.areas.map(z=>dataDataset(z,m)))};}
-function dataShell(title,description,canonical,content,structured) {
+function dataShell(title,description,canonical,content,structured,footer="Spot prices exclude VAT, network charges and supplier margin. Source: ENTSO-E; calculations: Elecz.") {
   const json=JSON.stringify(structured).replace(/</g,"\\u003c");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="https://elecz.com${canonical}"><style>body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:auto;padding:1rem;color:#14251e;background:#fbfdfb}a{color:#145a3b}h1{font-size:1.6rem}h2{font-size:1.2rem}small{display:block;color:#43584d}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #dce5df}nav{display:flex;gap:1rem;flex-wrap:wrap}.notice{padding:1rem;background:#fff0ce}.summary{border-left:4px solid #20754d;padding-left:1rem}li{margin:.5rem 0}.scroll{overflow:auto}</style></head><body><main>${content}</main><footer><p>Spot prices exclude VAT, network charges and supplier margin. Source: ENTSO-E; calculations: Elecz.</p><nav><a href="/data/">Data</a><a href="/sv/">Elecz på svenska</a><a href="/cheapest-hours/">Cheapest hours</a><a href="/electricity-price-mcp/">MCP</a></nav></footer><script type="application/ld+json">${json}</script></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="https://elecz.com${canonical}"><style>body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:auto;padding:1rem;color:#14251e;background:#fbfdfb}a{color:#145a3b}h1{font-size:1.6rem}h2{font-size:1.2rem}small{display:block;color:#43584d}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #dce5df}nav{display:flex;gap:1rem;flex-wrap:wrap}.notice{padding:1rem;background:#fff0ce}.summary{border-left:4px solid #20754d;padding-left:1rem}li{margin:.5rem 0}.scroll{overflow:auto}</style></head><body><main>${content}</main><footer><p>${escapeHtml(footer)}</p><nav><a href="/data/">Data</a><a href="/sv/">Elecz på svenska</a><a href="/cheapest-hours/">Cheapest hours</a><a href="/electricity-price-mcp/">MCP</a></nav></footer><script type="application/ld+json">${json}</script></body></html>`;
 }
 function dataAreaHtml(data,area,now) {
   const market=DATA_MARKETS.find(m=>m.areas.includes(area));
@@ -620,10 +752,11 @@ async function dataRoute(request,url,render,ctx) {
   const country=DATA_MARKETS.find(m=>url.pathname===`/data/${m.code}/`);
   if(["/data/","/data/index.json"].includes(url.pathname)||country){
     const markets=country?[country]:DATA_MARKETS,catalog=dataCatalog(markets),json=url.pathname.endsWith('.json');
+    if (!country) catalog.dataset.push({'@type':'Dataset',name:'US residential electricity prices by state',url:'https://elecz.com/data/us/',description:US_DESCRIPTION});
     const content='<h1>Electricity price data</h1>'+markets.map(m=>`<h2><a href="/data/${m.code}/">${escapeHtml(m.name)}</a> · Elpris idag</h2>${m.code==='se'?'<p>SE1: northern Sweden; SE2: north-central; SE3: south-central; SE4: southern Sweden.</p>':''}<ul>`+m.areas.map(z=>`<li><a href="/data/${m.code}/${z.toLowerCase()}/">${z} — elpris idag</a> · <a href="/data/${m.code}/${z.toLowerCase()}.json">JSON</a></li>`).join('')+'</ul>').join('');
     if(!country) catalog.dataset.push(...auCatalog().dataset);
     const title=country?'Electricity price data – Sweden SE1–SE4':'Electricity price data – Sweden and Australia';
-    const links=country?content:content+'<h2><a href="/data/au/">Australian electricity data</a></h2><p>Current wholesale prices, verified free hours and offers by network. <a href="/data/au/index.json">Australia JSON catalogue</a></p>';
+    const links=country?content:content+'<h2><a href="/data/us/">US residential electricity prices</a></h2><p>Monthly EIA averages for all 50 states and Washington DC.</p><h2><a href="/data/au/">Australian electricity data</a></h2><p>Current wholesale prices, verified free hours and offers by network. <a href="/data/au/index.json">Australia JSON catalogue</a></p>';
     return new Response(request.method==='HEAD'?null:json?JSON.stringify(catalog):dataShell(title,'Elpris idag, native periods and cheapest future windows.',url.pathname,links,catalog),{headers:{'Content-Type':json?'application/json; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600'}});
   }
   return new Response('Not found',{status:404,headers:{'Cache-Control':'no-store'}});
@@ -668,7 +801,7 @@ async function auDataFetch(path, origin, render, ctx, limit, validate, token) {
   let cache;
   try {
     cache = caches.default;
-    const hit = await cache.match(key);
+    const hit = await cache.match(target);
     if (hit && Number(hit.headers.get(SERIES_DEADLINE)) > Date.now()) return await hit.json();
   } catch { /* Continue without cache. */ }
 
@@ -1025,6 +1158,17 @@ export default {
     const hasNoBody = request.method === "GET" || request.method === "HEAD";
     if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);
     if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);
+    if (path === "/data/us") return Response.redirect(url.origin+US_PATH,301);
+    if (path === "/sitemap.xml" && request.method==="GET") {
+      const asset = await env.ASSETS.fetch(request);
+      const stamp = await caches.default.match(url.origin+US_PATH+"?internal=eia-date").catch(()=>null);
+      if (!stamp || asset.status!==200) return asset;
+      const {updated} = await stamp.json();
+      const xml = (await asset.text()).replace("https://elecz.com/data/us/</loc>",
+        "https://elecz.com/data/us/</loc><lastmod>"+updated+"</lastmod>");
+      return new Response(xml,{headers:{"Content-Type":"application/xml","Cache-Control":"public, max-age=300"}});
+    }
+    if (path === US_PATH || path === US_JSON) return usRoute(request,url,RENDER,env.ELECZ_USAGE_INTERNAL_TOKEN);
     if (path === "/data/au" || path.startsWith("/data/au/")) return auDataRoute(request,url,RENDER,ctx,env.ELECZ_USAGE_INTERNAL_TOKEN);
     if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);
     // Public rolling 24h request counter. Cloudflare credentials stay server-side.
@@ -1233,3 +1377,4 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
+

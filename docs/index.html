@@ -171,7 +171,7 @@ curl "https://elecz.com/signal?zone=GB&consumption=2700"</pre>
   <h2 id="signal">What the price signal means</h2>
   <p>Read this before quoting an Elecz price to a user. The number is precise, but it is a specific kind of price.</p>
   <ul>
-    <li><strong>Wholesale, not retail.</strong> <code>spot_price</code> returns the market price for the bidding zone. A household or business bill adds network charges, taxes and the supplier's margin on top, so the price a consumer pays is usually several times higher. Exceptions are marked per market below: GB (Octopus Agile, incl. 5% VAT), ZA (Eskom regulated tariff, excl. VAT) and PH (regulated tariffs, incl. VAT).</li>
+    <li><strong>Wholesale markets.</strong> <code>spot_price</code> returns the market price for the bidding zone. A household or business bill adds network charges, taxes and the supplier's margin on top, so the price a consumer pays is usually several times higher. Exceptions include US-XX residential averages, GB (Octopus Agile, incl. 5% VAT), ZA (Eskom regulated tariff, excl. VAT) and PH (regulated tariffs, incl. VAT).</li>
     <li><strong>Unit and currency.</strong> Prices are per kWh in the zone's own currency, usually in the minor unit: EUR c/kWh, GBP p/kWh, USD c/kWh, CAD c/kWh, NZD c/kWh. Mexico is the exception, quoted in MXN/kWh. Always read the <code>unit</code> and <code>currency</code> fields instead of assuming.</li>
     <li><strong>Zone, not country.</strong> A price belongs to one bidding zone. Sweden, Norway, Denmark, Italy, the UK, Japan and the US markets have several zones with different prices — see the City → Zone Mapping below.</li>
     <li><strong>Time.</strong> All timestamps are UTC. Convert to the user's local time before presenting hours.</li>
@@ -196,6 +196,7 @@ curl "https://elecz.com/signal?zone=GB&consumption=2700"</pre>
     <tr><td>NL, BE, AT, FR, IT (6 zones), PL, CZ, HU, RO, IE</td><td>✓</td><td>✓</td><td>—</td><td>ENTSO-E</td></tr>
     <tr><td>ES, PT, HR, BG, SI, SK, GR</td><td>✓</td><td>✓</td><td>—</td><td>ENTSO-E</td></tr>
     <tr><td>EE, LV, LT, CH, RS, BA, ME, MK</td><td>✓</td><td>✓</td><td>—</td><td>ENTSO-E</td></tr>
+    <tr><td><a href="/data/us/">US residential electricity prices by state</a> (US-XX)</td><td>Monthly</td><td>—</td><td>—</td><td>EIA</td></tr>
     <tr><td>US-CA-NP15, US-CA-SP15, US-CA-ZP26</td><td>✓</td><td>✓</td><td>—</td><td>CAISO OASIS</td></tr>
     <tr><td>US-TX-HB_NORTH/HOUSTON/SOUTH/WEST/HUBAVG, US-TX-LZ_*</td><td>✓</td><td>✓</td><td>—</td><td>ERCOT CDR (spot) · ERCOT DAM (cheapest hours)</td></tr>
     <tr><td>US-NY-* (11 zones)</td><td>✓</td><td>✓</td><td>—</td><td>NYISO MIS</td></tr>
@@ -358,7 +359,7 @@ curl "https://elecz.com/signal?zone=GB&consumption=2700"</pre>
   <p>Zones: NZ-NI (North Island) · NZ-SI (South Island)</p>
 
   <h2 id="us">United States</h2>
-  <p>Three ISOs supported. All prices are wholesale — retail rates include transmission, distribution, and taxes on top.</p>
+  <p>Elecz provides official EIA residential electricity price data for all 50 US states and Washington DC through a free REST API and MCP. Monthly averages are updated automatically. See <a href="/data/us/">US residential electricity prices by state</a> or <a href="/data/us/index.json">all 51 values in JSON</a>. <code>GET /signal/spot?zone=US-OH</code> and MCP <code>spot_price</code> return <code>retail_average</code> in US cents/kWh. Cite <code>valid_month</code>. Longer CAISO, ERCOT and NYISO codes below return wholesale prices.</p>
   <h3>California — CAISO</h3>
   <p>Day-ahead market (DAM), updated daily after 22:00 UTC. Unit: USD c/kWh.</p>
   <p>Zones: <code>US-CA-NP15</code> (NorCal/PG&E) · <code>US-CA-SP15</code> (SoCal/SCE+SDG&E) · <code>US-CA-ZP26</code> (Desert/Central)</p>
