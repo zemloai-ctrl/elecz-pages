@@ -51,7 +51,7 @@ function usHtml(rows, updated, stale) {
     <a href="/docs/#cities">Find more wholesale zones</a>.</p>
     <h2>Frequently asked questions</h2>
     ${faq.map(([q,a])=>`<h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p>`).join("")}`;
-  return dataShell(title,US_DESCRIPTION,US_PATH,body,[{
+  return dataShell(title,"US electricity prices by state: official EIA monthly residential averages for all 50 states and DC, with a free REST API and MCP for AI agents.",US_PATH,body,[{
     "@context":"https://schema.org","@type":"Dataset",name:title,description:US_DESCRIPTION,
     url:"https://elecz.com/data/us/",temporalCoverage:month,spatialCoverage:"United States",
     dateModified:updated,distribution:[
