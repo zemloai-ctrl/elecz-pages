@@ -2,27 +2,6 @@ const US_NAMES = "AL Alabama|AK Alaska|AZ Arizona|AR Arkansas|CA California|CO C
 const US_PATH = "/data/us/";
 const US_DESCRIPTION = "Elecz provides official EIA residential electricity price data for all 50 US states and Washington DC through a free REST API and MCP. Monthly averages are updated automatically.";
 
-async function usBatch(states, render, token) {
-  const rows = [];
-  for (let i=0; i<states.length; i+=4) {
-    rows.push(...await Promise.all(states.slice(i,i+4).map(async state => {
-      const zone = "US-" + state.slice(0,2);
-      const response = await fetch(render+"/signal/spot?zone="+zone, {
-        headers:auDataHeaders(token), redirect:"error", signal:AbortSignal.timeout(6000)
-      });
-      if (!response.ok) throw Error("Spot unavailable");
-      const d = await response.json();
-      if (d.zone!==zone || d.currency!=="USD" || d.unit!=="c/kWh" ||
-          d.price_type!=="retail_average" || d.sector!=="residential" ||
-          d.stale!==false || d.fallback!==false || !Number.isFinite(d.price) ||
-          d.price<5 || d.price>60 || !/^\d{4}-(0[1-9]|1[012])$/.test(d.valid_month))
-        throw Error("Invalid EIA response");
-      return {zone,name:state.slice(3),price:d.price,month:d.valid_month};
-    })));
-  }
-  return rows;
-}
-
 const US_JSON = "/data/us/index.json";
 const US_SOURCE = "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a";
 
@@ -54,7 +33,7 @@ function usHtml(rows, updated) {
     <h1>Average Residential Electricity Price by State (US) – Monthly EIA Data</h1>
     <p class="summary">In ${period}, residential electricity prices ranged from ${extreme(rows,Math.min)} to ${extreme(rows,Math.max)}.
     The <a href="${source}">US Energy Information Administration (EIA)</a> reports monthly household averages for all 50 states and Washington DC.</p>
-    <p>Data month <strong>${month}</strong> · Page last updated <time datetime="${updated}">${updated}</time> (UTC)</p>
+    <p>Data month <strong>${month}</strong> · Data last updated <time datetime="${updated}">${updated}</time> (UTC)</p>
     <p>These figures describe a past month. They are not live wholesale prices or individual electricity offers.
     Taxes and fees on your bill may differ.</p>
     <div class="scroll"><table><caption>Average residential electricity prices · ${month}</caption>
@@ -85,48 +64,58 @@ function usHtml(rows, updated) {
   }))}], "Source: U.S. Energy Information Administration · Monthly residential averages.");
 }
 
-// Two bounded requests keep even a cold fill below 50 subrequests per invocation.
-// Fixed keys ignore tracking parameters. Never serve a partial or mixed month.
+async function usSnapshot(origin,render,token) {
+  const cache = caches.default;
+  const key = origin+"/__elecz-cache/us-eia-v2";
+  const hit = await cache.match(key);
+  if (hit) {
+    if (!hit.ok) throw Error("EIA retry pending");
+    return hit.json();
+  }
+  try {
+    const response = await fetch(render+"/signal/us-states", {
+      headers:auDataHeaders(token), redirect:"error", signal:AbortSignal.timeout(6000)
+    });
+    if (!response.ok) throw Error("EIA unavailable");
+    const d = await response.json();
+    if (d.currency!=="USD" || d.unit!=="c/kWh" || d.price_type!=="retail_average" ||
+        !/^\d{4}-(0[1-9]|1[012])$/.test(d.valid_month) || !Array.isArray(d.rows) ||
+        d.rows.length!==51 || typeof d.updated_at!=="string" || !Number.isFinite(Date.parse(d.updated_at)))
+      throw Error("Invalid EIA response");
+    const byZone = new Map(d.rows.map(row=>[row.zone,row]));
+    const rows = US_NAMES.map(state=>{
+      const zone = "US-"+state.slice(0,2);
+      const row = byZone.get(zone);
+      const name = state.slice(3);
+      if (!row || row.valid_month!==d.valid_month || !Number.isFinite(row.price) ||
+          row.price<5 || row.price>60 || row.state_name!==(zone==="US-DC"?"District of Columbia":name))
+        throw Error("Invalid EIA state");
+      return {zone,name,price:row.price,month:d.valid_month};
+    });
+    const data = {source:US_SOURCE,valid_month:d.valid_month,
+      dateModified:new Date(d.updated_at).toISOString().slice(0,10),
+      currency:"USD",unit:"US cents/kWh",price_type:"retail_average",sector:"residential",rows};
+    await cache.put(key,new Response(JSON.stringify(data),{headers:{"Cache-Control":"public, max-age=14400"}}));
+    return data;
+  } catch (error) {
+    await cache.put(key,new Response("retry",{status:503,headers:{"Cache-Control":"public, max-age=300"}})).catch(()=>{});
+    throw error;
+  }
+}
+
 async function usRoute(request,url,render,token) {
   if (!["GET","HEAD"].includes(request.method)) return new Response(null,{status:405});
-  const cache = caches.default;
-  const key = url.origin+US_PATH;
-  const target = url.origin+url.pathname;
-  const part = key+"?internal=eia-first";
-  const fail = key+"?internal=eia-retry";
-  const unavailable = () => new Response("US data temporarily unavailable",{
-    status:503,headers:{"Cache-Control":"no-store","Retry-After":"300"}});
   try {
-    const hit = await cache.match(target);
-    if (hit) return request.method==="HEAD" ? new Response(null,hit) : hit;
-    if (await cache.match(fail)) return unavailable();
-    const first = await cache.match(part);
-    if (!first) {
-      if (url.searchParams.has("continue")) return unavailable();
-      const rows = await usBatch(US_NAMES.slice(0,26),render,token);
-      await cache.put(part,new Response(JSON.stringify(rows),{headers:{"Cache-Control":"public, max-age=600"}}));
-      return new Response(null,{status:302,headers:{Location:url.pathname+"?continue=1","Cache-Control":"no-store"}});
-    }
-    const rows = (await first.json()).concat(await usBatch(US_NAMES.slice(26),render,token));
-    const dateKey = key+"?internal=eia-date";
-    const previous = await cache.match(dateKey);
-    const stamp = previous && await previous.json();
-    const month = rows[0].month;
-    const updated = stamp?.month===month ? stamp.updated : new Date().toISOString().slice(0,10);
-    const html = usHtml(rows,updated);
-    const data = JSON.stringify({source:US_SOURCE,valid_month:month,dateModified:updated,
-      currency:"USD",unit:"US cents/kWh",price_type:"retail_average",sector:"residential",rows});
-    const response = (body,type) => new Response(body,{headers:{"Content-Type":type+"; charset=utf-8",
-      "Cache-Control":"public, max-age=14400"}});
-    const page = response(html,"text/html"), json = response(data,"application/json");
-    await cache.put(key,page.clone());
-    await cache.put(url.origin+US_JSON,json.clone());
-    await cache.put(dateKey,new Response(JSON.stringify({month,updated}),{headers:{"Cache-Control":"public, max-age=7776000"}}));
-    const result = url.pathname===US_JSON ? json : page;
-    return request.method==="HEAD" ? new Response(null,result) : result;
+    const data = await usSnapshot(url.origin,render,token);
+    const json = url.pathname===US_JSON;
+    const body = json ? JSON.stringify(data) : usHtml(data.rows,data.dateModified);
+    return new Response(request.method==="HEAD"?null:body,{headers:{
+      "Content-Type":json?"application/json":"text/html; charset=utf-8",
+      "Cache-Control":"no-store"
+    }});
   } catch {
-    await cache.put(fail,new Response("retry",{headers:{"Cache-Control":"public, max-age=300"}})).catch(()=>{});
-    return unavailable();
+    return new Response("US data temporarily unavailable",{
+      status:503,headers:{"Cache-Control":"no-store","Retry-After":"300"}});
   }
 }
 
@@ -801,7 +790,7 @@ async function auDataFetch(path, origin, render, ctx, limit, validate, token) {
   let cache;
   try {
     cache = caches.default;
-    const hit = await cache.match(target);
+    const hit = await cache.match(key);
     if (hit && Number(hit.headers.get(SERIES_DEADLINE)) > Date.now()) return await hit.json();
   } catch { /* Continue without cache. */ }
 
@@ -1161,9 +1150,10 @@ export default {
     if (path === "/data/us") return Response.redirect(url.origin+US_PATH,301);
     if (path === "/sitemap.xml" && request.method==="GET") {
       const asset = await env.ASSETS.fetch(request);
-      const stamp = await caches.default.match(url.origin+US_PATH+"?internal=eia-date").catch(()=>null);
-      if (!stamp || asset.status!==200) return asset;
-      const {updated} = await stamp.json();
+      if (asset.status!==200) return asset;
+      const snapshot = await usSnapshot(url.origin,RENDER,env.ELECZ_USAGE_INTERNAL_TOKEN).catch(()=>null);
+      if (!snapshot) return asset;
+      const updated = snapshot.dateModified;
       const xml = (await asset.text()).replace("https://elecz.com/data/us/</loc>",
         "https://elecz.com/data/us/</loc><lastmod>"+updated+"</lastmod>");
       return new Response(xml,{headers:{"Content-Type":"application/xml","Cache-Control":"public, max-age=300"}});
@@ -1377,4 +1367,3 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
-
