@@ -5,7 +5,7 @@ const US_DESCRIPTION = "Elecz provides official EIA residential electricity pric
 const US_JSON = "/data/us/index.json";
 const US_SOURCE = "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a";
 
-function usHtml(rows, updated) {
+function usHtml(rows, updated, stale) {
   const month = rows[0].month;
   if (rows.length!==51 || rows.some((r,i)=>r.month!==month || r.zone!=="US-"+US_NAMES[i].slice(0,2)))
     throw Error("Incomplete EIA month");
@@ -31,6 +31,7 @@ function usHtml(rows, updated) {
   ];
   const body = `<nav><a href="/data/">Electricity data</a><a href="/docs/#markets">API coverage</a><a href="${US_JSON}">All 51 prices (JSON)</a></nav>
     <h1>Average Residential Electricity Price by State (US) – Monthly EIA Data</h1>
+    ${stale ? `<p class="notice" role="status"><strong>Data may be out of date.</strong> More than 100 days have passed since the end of ${period}. These prices are historical.</p>` : ""}
     <p class="summary">In ${period}, residential electricity prices ranged from ${extreme(rows,Math.min)} to ${extreme(rows,Math.max)}.
     The <a href="${source}">US Energy Information Administration (EIA)</a> reports monthly household averages for all 50 states and Washington DC.</p>
     <p>Data month <strong>${month}</strong> · Data last updated <time datetime="${updated}">${updated}</time> (UTC)</p>
@@ -66,7 +67,7 @@ function usHtml(rows, updated) {
 
 async function usSnapshot(origin,render,token) {
   const cache = caches.default;
-  const key = origin+"/__elecz-cache/us-eia-v2";
+  const key = origin+"/__elecz-cache/us-eia-v3";
   const hit = await cache.match(key);
   if (hit) {
     if (!hit.ok) throw Error("EIA retry pending");
@@ -78,7 +79,7 @@ async function usSnapshot(origin,render,token) {
     });
     if (!response.ok) throw Error("EIA unavailable");
     const d = await response.json();
-    if (d.currency!=="USD" || d.unit!=="c/kWh" || d.price_type!=="retail_average" ||
+    if (typeof d.stale!=="boolean" || d.currency!=="USD" || d.unit!=="c/kWh" || d.price_type!=="retail_average" ||
         !/^\d{4}-(0[1-9]|1[012])$/.test(d.valid_month) || !Array.isArray(d.rows) ||
         d.rows.length!==51 || typeof d.updated_at!=="string" || !Number.isFinite(Date.parse(d.updated_at)))
       throw Error("Invalid EIA response");
@@ -94,8 +95,12 @@ async function usSnapshot(origin,render,token) {
     });
     const data = {source:US_SOURCE,valid_month:d.valid_month,
       dateModified:new Date(d.updated_at).toISOString().slice(0,10),
-      currency:"USD",unit:"US cents/kWh",price_type:"retail_average",sector:"residential",rows};
-    await cache.put(key,new Response(JSON.stringify(data),{headers:{"Cache-Control":"public, max-age=14400"}}));
+      currency:"USD",unit:"US cents/kWh",price_type:"retail_average",sector:"residential",stale:d.stale,rows};
+    // A fresh cache entry must expire by the start of day 101 UTC.
+    const [year, month] = d.valid_month.split("-").map(Number);
+    const staleAt = Date.UTC(year, month, 101);
+    const ttl = d.stale ? 14400 : Math.min(14400, Math.floor((staleAt-Date.now())/1000));
+    if (ttl > 0) await cache.put(key,new Response(JSON.stringify(data),{headers:{"Cache-Control":"public, max-age="+ttl}}));
     return data;
   } catch (error) {
     await cache.put(key,new Response("retry",{status:503,headers:{"Cache-Control":"public, max-age=300"}})).catch(()=>{});
@@ -108,7 +113,7 @@ async function usRoute(request,url,render,token) {
   try {
     const data = await usSnapshot(url.origin,render,token);
     const json = url.pathname===US_JSON;
-    const body = json ? JSON.stringify(data) : usHtml(data.rows,data.dateModified);
+    const body = json ? JSON.stringify(data) : usHtml(data.rows,data.dateModified,data.stale);
     return new Response(request.method==="HEAD"?null:body,{headers:{
       "Content-Type":json?"application/json":"text/html; charset=utf-8",
       "Cache-Control":"no-store"
@@ -744,9 +749,10 @@ async function dataRoute(request,url,render,ctx) {
     if (!country) catalog.dataset.push({'@type':'Dataset',name:'US residential electricity prices by state',url:'https://elecz.com/data/us/',description:US_DESCRIPTION});
     const content='<h1>Electricity price data</h1>'+markets.map(m=>`<h2><a href="/data/${m.code}/">${escapeHtml(m.name)}</a> · Elpris idag</h2>${m.code==='se'?'<p>SE1: northern Sweden; SE2: north-central; SE3: south-central; SE4: southern Sweden.</p>':''}<ul>`+m.areas.map(z=>`<li><a href="/data/${m.code}/${z.toLowerCase()}/">${z} — elpris idag</a> · <a href="/data/${m.code}/${z.toLowerCase()}.json">JSON</a></li>`).join('')+'</ul>').join('');
     if(!country) catalog.dataset.push(...auCatalog().dataset);
-    const title=country?'Electricity price data – Sweden SE1–SE4':'Electricity price data – Sweden and Australia';
+    const title=country?'Electricity price data – Sweden SE1–SE4':'Electricity price data – Sweden, Australia and US states';
     const links=country?content:content+'<h2><a href="/data/us/">US residential electricity prices</a></h2><p>Monthly EIA averages for all 50 states and Washington DC.</p><h2><a href="/data/au/">Australian electricity data</a></h2><p>Current wholesale prices, verified free hours and offers by network. <a href="/data/au/index.json">Australia JSON catalogue</a></p>';
-    return new Response(request.method==='HEAD'?null:json?JSON.stringify(catalog):dataShell(title,'Elpris idag, native periods and cheapest future windows.',url.pathname,links,catalog),{headers:{'Content-Type':json?'application/json; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600'}});
+    return new Response(request.method==='HEAD'?null:json?JSON.stringify(catalog):dataShell(title,country?'Elpris idag, native periods and cheapest future windows.':
+      'Explore electricity prices in Sweden and Australia and monthly EIA residential averages for all 50 US states and Washington DC. View tables and JSON data.',url.pathname,links,catalog),{headers:{'Content-Type':json?'application/json; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600'}});
   }
   return new Response('Not found',{status:404,headers:{'Cache-Control':'no-store'}});
 }
