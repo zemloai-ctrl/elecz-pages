@@ -75,7 +75,7 @@ async function usSnapshot(origin,render,token) {
   }
   try {
     const response = await fetch(render+"/signal/us-states", {
-      headers:auDataHeaders(token), redirect:"error", signal:AbortSignal.timeout(6000)
+      headers:auDataHeaders(token), redirect:"manual", signal:AbortSignal.timeout(6000)
     });
     if (!response.ok) throw Error("EIA unavailable");
     const d = await response.json();
