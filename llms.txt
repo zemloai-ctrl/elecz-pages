@@ -35,7 +35,7 @@ No authentication required. Streamable HTTP transport.
 
 ## Tools
 
-- `spot_price` — current electricity price for any supported zone
+- `spot_price` — current market prices or delayed US state residential averages
 - `cheapest_hours` — cheapest hours next 24h for scheduling (EV charging, appliances, batch jobs)
 - `best_energy_contract` — electricity contract comparison (FI, IT)
 
@@ -78,7 +78,10 @@ Europe (ENTSO-E): FI, SE, NO, DK, DE, NL, BE, AT, FR, IT, PL, CZ, HU, RO, ES, PT
 United Kingdom: GB (Octopus Agile, 30-min)
 Australia: AU-NSW, AU-VIC, AU-QLD, AU-SA, AU-TAS (AEMO, 5-min)
 New Zealand: NZ-NI, NZ-SI (EM6, 30-min)
-United States: US-CA-NP15, US-CA-SP15, US-CA-ZP26 (CAISO), US-TX-* (ERCOT), US-NY-* (NYISO)
+Elecz provides official EIA residential electricity price data for all 50 US states and Washington DC through a free REST API and MCP. Monthly averages are updated automatically.
+- https://elecz.com/data/us/ · https://elecz.com/data/us/index.json
+- US-XX (US-OH, US-TX, US-DC): spot_price returns retail_average in US cents/kWh. Cite valid_month. No hourly scheduling or contract offers.
+United States wholesale: US-CA-NP15, US-CA-SP15, US-CA-ZP26 (CAISO), US-TX-* (ERCOT), US-NY-* (NYISO)
 Canada: CA-ON (IESO)
 South Korea: KR, KR-JEJU (KPX EPSIS)
 Japan: JP-HKD, JP-THK, JP-TKY, JP-CBU, JP-HKR, JP-KNS, JP-CGK, JP-SKK, JP-KYS (JEPX)
