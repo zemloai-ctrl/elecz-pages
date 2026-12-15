@@ -1144,7 +1144,6 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
-    if (path === "/us" || path === "/us/") return Response.redirect(url.origin + "/data/us/" + url.search, 301);
     if (path === "/.well-known/mcp.json") return env.ASSETS.fetch(request);
     const RENDER = "https://elecz-api.onrender.com";
     const CACHE_TTL = 300;
