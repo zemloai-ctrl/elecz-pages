@@ -182,4 +182,8 @@
 <url><loc>https://elecz.com/us/</loc></url>
   <url><loc>https://elecz.com/eu/</loc></url>
 <url><loc>https://elecz.com/data/us/</loc></url>
+  <url>
+    <loc>https://elecz.com/sv/villkor/</loc>
+    <lastmod>2026-12-18</lastmod>
+  </url>
 </urlset>
