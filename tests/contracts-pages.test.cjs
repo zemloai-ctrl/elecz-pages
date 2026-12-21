@@ -215,6 +215,10 @@ for(const pathname of ['/sv/elavtal','/sv/elavtal/'])test(pathname+' renders all
     for(const offer of [data.top_fixed_offers[0],data.top_fixed_offers.find(o=>o.contract_duration_months===36),data.monthly_offers[0]]){
       assert(section.includes(offer.product_name));
     }
+    const monthlyNote='Beräknat på aktuellt jämförpris – ingen prognos för årets elkostnad.';
+    const cards=section.split('<li>').slice(1);
+    assert(cards[2].includes(monthlyNote));
+    assert(cards.slice(0,2).every(card=>!card.includes(monthlyNote)));
     assert(!section.includes('Teckna avtal'));
   }
 });

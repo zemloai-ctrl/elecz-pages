@@ -1019,7 +1019,8 @@ function swedishConsumerArea(zone, profile) {
       return [top_fixed_offers[index], fixedLinks[index]];
     };
     offers = `<ul class="offers">${[best(12), best(36), [monthly_offers[0], monthlyLinks[0]]]
-      .map(([offer, link], index) => `<li>${offer ? contractOfferHtml(offer, link) :
+      .map(([offer, link], index) => `<li>${offer ? contractOfferHtml(offer, link) + (offer.contract_type === "monthly"
+        ? "<small>Beräknat på aktuellt jämförpris – ingen prognos för årets elkostnad.</small>" : "") :
         ["Fast pris 1 år", "Fast pris 3 år", "Månadspris"][index] + " · Inget aktuellt erbjudande"}</li>`).join("")}</ul>`;
   } else {
     const message = profile.status === "stale" ? "Uppgifterna är inaktuella." : "Jämförelsen är inte tillgänglig just nu.";
