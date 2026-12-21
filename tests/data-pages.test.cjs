@@ -7,19 +7,25 @@ const source=fs.readFileSync(path.join(__dirname,'../_worker.js'),'utf8');
 const worker=import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const START=Date.parse('2026-12-06T13:00:00Z');
 const fixtures=Object.fromEntries(['SE1','SE2','SE3','SE4'].map(z=>[z,JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/core-series',z+'.json'),'utf8'))]));
-function install(t,{body,cc='public, max-age=37, must-revalidate',age='4',latency=0,reply,cacheError=false,env={}}={}){
-  let now=START;const stored=new Map(),calls=[],puts=[];
+function install(t,{body,cc='public, max-age=37, must-revalidate',age='4',latency=0,reply,contractReply=()=>new Response(null,{status:503}),cacheError=false,env={}}={}){
+  let now=START;const stored=new Map(),calls=[],contractCalls=[],puts=[];
   const oldFetch=globalThis.fetch,oldCaches=globalThis.caches;
   t.mock.method(Date,'now',()=>now);
   globalThis.caches={default:{async match(key){if(cacheError)throw Error('cache');return stored.get(key.url)?.clone()},
-    async put(key,value){puts.push(key.url);stored.set(key.url,value)}}};
-  globalThis.fetch=async req=>{calls.push(req);now+=latency;
+    async put(key,value){if(new URL(key.url).pathname.startsWith("/__elecz-cache/data-series-"))puts.push(key.url);stored.set(key.url,value)}}};
+  globalThis.fetch=async req=>{
+    const url=new URL(req.url);
+    if(url.pathname==='/signal/contract'){
+      contractCalls.push(req);
+      return contractReply(req);
+    }
+    calls.push(req);now+=latency;
     if(reply)return reply(req);
     const zone=new URL(req.url).searchParams.get('zone');
     return new Response(JSON.stringify(body??fixtures[zone]??fixtures.SE3),{headers:{'Content-Type':'application/json','Cache-Control':cc,...(age===null?{}:{Age:age})}});
   };
   t.after(()=>{globalThis.fetch=oldFetch;if(oldCaches===undefined)delete globalThis.caches;else globalThis.caches=oldCaches});
-  return {calls,puts,stored,at(v){now=v},async request(url,init){const tasks=[];
+  return {calls,contractCalls,puts,stored,at(v){now=v},async request(url,init){const tasks=[];
     const response=await(await worker).default.fetch(new Request('https://elecz.example'+url,init),
       {...env,ASSETS:{fetch:()=>{throw Error('Unexpected asset')}}},{waitUntil:p=>tasks.push(p)});
     await Promise.all(tasks);return response;}};
@@ -38,6 +44,19 @@ for(const zone of Object.keys(fixtures))test(`${zone}: one HTML fetch contains d
   assert.deepEqual(json,core);assert.equal(mock.calls.length,1);
   assert.deepEqual(await(await mock.request('/signal/series?zone='+zone+'&tracking=3')).json(),core);
   assert.equal(mock.calls.length,1,'HTML, JSON and proxy share one snapshot');
+});
+test('contract fetch failure leaves current spot data and its cache intact',async t=>{
+  const mock=install(t,{contractReply:()=>{throw new Error('contract connection failed')}});
+  const response=await mock.request('/data/se/se3/'),html=await response.text();
+  assert.equal(response.status,200);
+  assert(html.includes(String(fixtures.SE3.current_period.price_ore_kwh)+' öre/kWh'));
+  assert(html.includes('Cheapest future periods'));
+  assert(!html.includes('Billigast just nu'));
+  assert.equal(response.headers.get('Cache-Control'),'public, max-age=33, must-revalidate');
+  assert.equal(mock.contractCalls.length,1);
+  assert.equal(new URL(mock.contractCalls[0].url).searchParams.get('consumption'),'6000');
+  assert.deepEqual(await(await mock.request('/data/se/se3.json')).json(),fixtures.SE3);
+  assert.equal(mock.calls.length,1);
 });
 test('Core max-age minus Age and latency, hard expiry even if cache retains entry',async t=>{
   const mock=install(t,{cc:'public, max-age=19',age:'7',latency:1000});
