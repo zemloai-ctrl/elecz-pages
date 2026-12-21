@@ -193,6 +193,7 @@ test('all original Worker code is byte-identical outside the approved new route 
   assert(start>=0&&end>start);
   let original=(source.slice(0,start)+source.slice(end)).replace(/\r\n/g,'\n');
   for(const hook of [
+    "    if ((request.method === \"GET\" || request.method === \"HEAD\") && (path === \"/sv/elavtal\" || path === SWEDISH_CONSUMER_PATH)) return swedishConsumerContracts(request,url,env,RENDER,ctx);\n",
     '    if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);\n',
     '    if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);\n',
     '    if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);\n',

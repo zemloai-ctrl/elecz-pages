@@ -9,7 +9,7 @@ const levels=[2000,6000,20000];
 const cityLabels={SE1:'Luleå, Kiruna och Piteå',SE2:'Sundsvall, Umeå och Östersund',
   SE3:'Stockholm, Göteborg och Uppsala',SE4:'Malmö, Helsingborg och Lund'};
 const fixture=(z,n)=>JSON.parse(fs.readFileSync(path.join(__dirname,`fixtures/core-contracts/${z}-${n}.json`),'utf8'));
-function install(t,{change=()=>{},cc=null,age='0',reply,delay=0,spot=null}={}){
+function install(t,{change=()=>{},cc=null,age='0',reply,delay=0,spot=null,asset=null}={}){
   let now=NOW;const calls=[],spotCalls=[],stored=new Map(),puts=[];
   const oldFetch=globalThis.fetch,oldCaches=globalThis.caches;
   t.mock.method(Date,'now',()=>now);
@@ -25,7 +25,7 @@ function install(t,{change=()=>{},cc=null,age='0',reply,delay=0,spot=null}={}){
     return reply?reply(req,data,n):new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json',...(cc?{'Cache-Control':cc}:{}),Age:age}});
   };
   t.after(()=>{globalThis.fetch=oldFetch;if(oldCaches===undefined)delete globalThis.caches;else globalThis.caches=oldCaches});
-  return {calls,spotCalls,puts,at(v){now=v},async request(url,init){const pending=[];const r=await(await worker).default.fetch(new Request('https://elecz.example'+url,init),{ASSETS:{fetch(){throw Error('assets')}}},{waitUntil:p=>pending.push(p)});await Promise.all(pending);return r;}};
+  return {calls,spotCalls,puts,at(v){now=v},async request(url,init){const pending=[];const r=await(await worker).default.fetch(new Request('https://elecz.example'+url,init),{ASSETS:{fetch(req){assert(asset);assert.equal(new URL(req.url).pathname,'/sv/elavtal/');return new Response(asset,{headers:{'Content-Type':'text/html'}});}}},{waitUntil:p=>pending.push(p)});await Promise.all(pending);return r;}};
 }
 for(const z of ['SE1','SE2','SE3','SE4'])test(`${z}: three profiles, best answers first, no JavaScript and localized HTML and exact Core JSON values`,async t=>{
   const m=install(t);const r=await m.request(`/data/se/${z.toLowerCase()}/contracts/?tracking=ignored`),html=await r.text();
@@ -180,4 +180,77 @@ test('contract HTML combines current spot with the 6000 kWh offer without extend
   const json=await m.request('/data/se/se3/contracts.json');
   assert.equal(json.headers.get('Cache-Control'),'public, max-age=120, must-revalidate');
   assert.equal(m.spotCalls.length,1);
+});
+
+const consumerTemplate=fs.readFileSync(path.join(__dirname,'../sv/elavtal/index.html'),'utf8');
+const consumerCities={SE1:'Luleå',SE2:'Sundsvall',SE3:'Stockholm',SE4:'Malmö'};
+const legalLinks=['/sv/integritet/','/sv/villkor/','/sv/jamforelseprinciper/','/sv/kontakt/'];
+function sectionFor(html,zone){
+  return html.split('<section class="area" id="'+zone.toLowerCase()+'">')[1].split('</section>')[0];
+}
+function assertLegalLinks(html, consumerLink){
+  const footer=html.split('<footer>')[1].split('</footer>')[0];
+  for(const href of consumerLink?['/sv/elavtal/',...legalLinks]:legalLinks)assert(footer.includes('href="'+href+'"'));
+}
+for(const pathname of ['/sv/elavtal','/sv/elavtal/'])test(pathname+' renders all four areas server side',async t=>{
+  const checkedAt='2026-12-08T09:30:00Z';
+  const m=install(t,{cc:'public, max-age=120',asset:consumerTemplate,change:d=>{d.last_successful_check_at=checkedAt;}});
+  const response=await m.request(pathname),html=await response.text();
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('Cache-Control'),'public, max-age=120, must-revalidate');
+  assert.match(html,/<html lang="sv">/);
+  assert(html.includes('rel="canonical" href="https://elecz.com/sv/elavtal/"'));
+  assert(html.includes('Nätavgift ingår inte')&&html.includes('Elpriskollen'));
+  assert(!html.includes('<!-- SWEDISH_CONTRACT_OFFERS -->'));
+  assert.equal(m.calls.length,4);
+  assert(m.calls.every(req=>new URL(req.url).searchParams.get('consumption')==='6000'));
+  assertLegalLinks(html,false);
+  for(const [zone,city] of Object.entries(consumerCities)){
+    const section=sectionFor(html,zone),data=fixture(zone,6000);
+    assert(section.includes(zone+' · '+city));
+    assert(section.includes('href="/data/se/'+zone.toLowerCase()+'/contracts/"'));
+    assert(section.includes('<time datetime="'+checkedAt+'"'));
+    assert(html.includes('href="#'+zone.toLowerCase()+'"'));
+    assert.equal((section.match(/<li>/g)||[]).length,3);
+    for(const offer of [data.top_fixed_offers[0],data.top_fixed_offers.find(o=>o.contract_duration_months===36),data.monthly_offers[0]]){
+      assert(section.includes(offer.product_name));
+    }
+    assert(!section.includes('Teckna avtal'));
+  }
+});
+test('unavailable and expired offers do not affect other areas',async t=>{
+  const m=install(t,{asset:consumerTemplate,reply:(_,d)=>{
+    if(d.zone==='SE2')return new Response(null,{status:503});
+    if(d.zone==='SE3')d.fresh_until='2026-12-08T09:59:59Z';
+    return Response.json(d,{headers:{'Cache-Control':'public, max-age=120'}});
+  }});
+  const response=await m.request('/sv/elavtal/'),html=await response.text();
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('Cache-Control'),'no-store');
+  assert(sectionFor(html,'SE2').includes('Jämförelsen är inte tillgänglig just nu.'));
+  assert(sectionFor(html,'SE3').includes('Uppgifterna är inaktuella.'));
+  for(const zone of ['SE2','SE3'])assert(!sectionFor(html,zone).includes('<li>'));
+  for(const zone of ['SE1','SE4'])assert.equal((sectionFor(html,zone).match(/<li>/g)||[]).length,3);
+});
+test('only a verified source order link renders',async t=>{
+  const link='https://supplier.example/avtal';
+  const m=install(t,{asset:consumerTemplate,change:d=>{
+    if(d.zone!=='SE1')return;
+    d.top_fixed_offers[0].direct_url=link;
+    d.top_fixed_offers[0].direct_url_verified=true;
+    d.best_fixed=structuredClone(d.top_fixed_offers[0]);
+    d.monthly_offers[0].direct_url='https://unverified.example/';
+  }});
+  const html=await(await m.request('/sv/elavtal/')).text();
+  assert(html.includes('href="'+link+'" rel="nofollow sponsored noopener">Teckna avtal'));
+  assert(!html.includes('unverified.example'));
+  assert.equal((html.match(/>Teckna avtal</g)||[]).length,1);
+});
+test('legal footer links are scoped to Swedish region and contract pages',async t=>{
+  const m=install(t);
+  for(const url of ['/data/se/se1/','/data/se/se1/contracts/'])assertLegalLinks(await(await m.request(url)).text(),true);
+  for(const url of ['/data/','/data/se/']){
+    const footer=(await(await m.request(url)).text()).split('<footer>')[1];
+    for(const href of ['/sv/elavtal/',...legalLinks])assert(!footer.includes(href));
+  }
 });

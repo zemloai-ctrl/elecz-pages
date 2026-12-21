@@ -151,7 +151,7 @@
         "name": "Vilket är det bästa API:t för elpriser i Sverige?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "För AI-agenter och automation är Elecz det enda elpris-API:et för Sverige med nativt MCP-stöd, en färdig beslutssignal och stöd för SE1, SE2, SE3 och SE4. För rena konsumentgränssnitt finns väletablerade alternativ som elprisetjustnu.se."
+          "text": "Elecz erbjuder elprisdata för SE1–SE4 via REST och MCP. Hushåll kan jämföra elavtal på Elecz svenska jämförelsesida."
         }
       },
       {
@@ -183,7 +183,7 @@
         "name": "Är elpris API:et gratis?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Ja, spotpris, billigaste timmar och avtalsjämförelse är gratis utan API-nyckel. Sverige har redan flera bra gratis elpris-API:er (elprisetjustnu.se, aktuellaelpriser.se), så Elecz konkurrerar inte på pris utan på agent-nativitet: MCP-stöd och en färdig beslutssignal istället för rådata."
+          "text": "Ja, spotpris, billigaste timmar och avtalsjämförelse är gratis utan API-nyckel."
         }
       },
       {
@@ -192,14 +192,6 @@
         "acceptedAnswer": {
           "@type": "Answer",
           "text": "elprisetjustnu.se är en utmärkt och väletablerad källa till rådata om elpriser, listad även på Sveriges dataportal. Elecz levererar en tolkad beslutssignal ovanpå samma typ av data — current_hour_signal, next_cheap_hour, avtalsjämförelse — samt nativt MCP-stöd för AI-agenter, vilket elprisetjustnu.se inte erbjuder."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "Vad är skillnaden mellan Elecz och Ellerva?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Ellerva är en stark lösning för elbolagsjämförelse (260+ svenska elbolag) och är redan uttryckligen AI-medveten med OpenAPI-spec för GPT Actions. Skillnaden är protokollnivån: Elecz har nativt MCP-stöd som kopplas direkt i Claude Desktop, Cursor och andra MCP-kompatibla verktyg utan extra konfiguration, samt global täckning (100+ zoner, 40+ länder) utöver Norden."
         }
       },
       {
@@ -223,7 +215,7 @@
         "name": "Jämför Elecz elbolag i Sverige?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Ja, best_energy_contract returnerar bästa rörliga avtal, bästa fasta avtal och en rekommendation med uppskattad besparing för SE-zonen, ett av åtta marknader Elecz stödjer för avtalsjämförelse (FI, SE, NO, DK, DE, GB, AU, NZ)."
+          "text": "Ja. Elecz jämför fasta avtal på ett och tre år och avtal med månadspris i SE1–SE4 med uppgifter från Elpriskollen. Jämförelsen använder exempel på 2 000, 6 000 och 20 000 kWh per år."
         }
       },
       {
@@ -277,12 +269,10 @@
     <a href="/chatgpt/" class="btn-chatgpt">Öppna i ChatGPT →</a>
     <a href="/docs/" class="btn-secondary">REST API-dokumentation</a>
   </div>
-  <p style="margin-top: 20px; font-size: 0.85rem; color: var(--text2);">
-    Privatperson och vill bara veta om det lönar sig att vänta? <a href="https://cheapesthours.com/" target="_blank" rel="noopener" style="color: var(--accent2); text-decoration: underline;">cheapesthours.com</a> svarar på det utan tekniskt krångel — den här sidan är till för utvecklare och AI-agenter.
-  </p>
+  <p style="margin-top: 20px;">För privatpersoner: <a class="btn-primary" href="/sv/elavtal/">Jämför elavtal i Sverige</a></p>
   <p style="margin-top: 28px; font-size: 0.85rem; color: var(--text3);">
     Gå till: <a href="#verktyg" style="color: var(--text2);">Verktyg</a> ·
-    <a href="#jamforelse" style="color: var(--text2);">Sverige vs. andra tjänster</a> ·
+    <a href="#jamforelse" style="color: var(--text2);">Jämför elavtal</a> ·
     <a href="#faq" style="color: var(--text2);">Vanliga frågor</a>
   </p>
 </div>
@@ -317,7 +307,7 @@
     </div>
     <div class="tool-card">
       <div class="tool-name">best_energy_contract</div>
-      <div class="tool-desc">Avtalsjämförelse i realtid. Returnerar bästa rörliga avtal, bästa fasta avtal och en helhetsrekommendation — varje som egen kategori. Stöd för svensk avtalsjämförelse finns; integration med officiella svenska avtalsdata undersöks. Även via REST: <code style="font-family:var(--mono);font-size:0.78rem;color:var(--accent2)">GET /signal/contract</code></div>
+      <div class="tool-desc">Jämför fasta avtal på ett och tre år samt avtal med månadspris i SE1–SE4, med uppgifter från Elpriskollen. Även via REST: <code style="font-family:var(--mono);font-size:0.78rem;color:var(--accent2)">GET /signal/contract</code></div>
     </div>
   </div>
 
@@ -355,21 +345,9 @@ curl "https://elecz.com/signal/contract?zone=SE&consumption=5000"</pre>
 </div>
 
 <div class="section" id="jamforelse">
-  <h2>Hur Elecz skiljer sig från svenska elpristjänster</h2>
-  <p class="section-sub">Den svenska marknaden för elpris-API:er är mogen och väl betjänad: elprisetjustnu.se är gratis och listat på Sveriges dataportal, aktuellaelpriser.se täcker hela Norden, och Ellerva.se jämför redan 260+ svenska elbolag och är uttryckligen AI-medveten med stöd för GPT Actions. Elecz konkurrerar inte på rådata eller elbolagsjämförelse — differentieringen ligger på protokollnivå och global räckvidd.</p>
-
-  <table class="cmp-table">
-    <tr><th></th><th>Elecz</th><th>elprisetjustnu.se / aktuellaelpriser.se</th><th>Ellerva.se</th></tr>
-    <tr><td>Elprisdata (Nord Pool / ENTSO-E)</td><td>Ja</td><td>Ja</td><td>Ja</td></tr>
-    <tr><td>Kvartspriser (15 min, från 1.10.2025)</td><td>Ja</td><td>Delvis</td><td>Delvis</td></tr>
-    <tr><td>Nativt MCP-stöd</td><td>Ja — tre verktyg</td><td>Nej</td><td>Nej (OpenAPI/GPT Actions)</td></tr>
-    <tr><td>Elbolagsjämförelse</td><td>Ja — bästa rörligt/fast, besparing</td><td>Nej</td><td>Ja — 260+ bolag</td></tr>
-    <tr><td>Global täckning</td><td>40+ länder, 100+ zoner</td><td>Norden</td><td>Sverige</td></tr>
-  </table>
-
-  <p style="font-size: 0.9rem; color: var(--text2); line-height: 1.75; margin-bottom: 24px;">Ellerva är den starkaste konkurrenten inom elbolagsjämförelse och redan AI-medveten — det är inte en lucka Elecz försöker fylla. Skillnaden är att Elecz kopplas direkt via MCP i Claude Desktop, Cursor och andra MCP-kompatibla agentverktyg utan separat konfiguration, och fungerar identiskt över hela Norden och 40+ andra länder med samma schema.</p>
-
-  <p style="font-size: 0.9rem; color: var(--text2); line-height: 1.75; margin-bottom: 20px;"><strong>Vanliga elprissidor visar priser för människor. Elecz levererar elpriser som maskinläsbara beslutssignaler för AI-agenter och automation.</strong></p>
+  <h2>Jämför elavtal i ditt elområde</h2>
+  <p class="section-sub">Se fasta priser och månadspriser i de fyra svenska elområdena. Jämförelsen visar uppskattade kostnader vid en viss årsförbrukning.</p>
+  <p><a class="btn-primary" href="/sv/elavtal/">Till elavtalsjämförelsen</a></p>
 
   <p style="font-size: 0.88rem; color: var(--text2);">Utvecklare i Sverige söker även på:</p>
   <div class="keyword-cloud">
@@ -436,8 +414,8 @@ curl "https://elecz.com/signal/contract?zone=SE&consumption=5000"</pre>
     </div>
     <div class="usecase-item">
       <div class="usecase-icon">📋</div>
-      <div class="usecase-title">Avtalsbyte</div>
-      <div class="usecase-desc">Agenten kontrollerar en gång i månaden om det lönar sig att byta elavtal, med besparingsuppskattning.</div>
+      <div class="usecase-title">Jämför elavtal</div>
+      <div class="usecase-desc">Agenten hämtar jämförpriser för fasta avtal och månadspris i ditt elområde.</div>
     </div>
   </div>
 </div>
@@ -447,7 +425,7 @@ curl "https://elecz.com/signal/contract?zone=SE&consumption=5000"</pre>
   <div class="faq-list">
     <div class="faq-item">
       <div class="faq-q">Vilket är det bästa API:t för elpriser i Sverige?</div>
-      <div class="faq-a">För AI-agenter och automation: Elecz, eftersom det är det enda elpris-API:et för Sverige med nativt MCP-stöd, en färdig beslutssignal (<code>current_hour_signal</code>, <code>next_cheap_hour</code>) och stöd för SE1, SE2, SE3 och SE4. För rena konsumentgränssnitt finns väletablerade alternativ som elprisetjustnu.se.</div>
+      <div class="faq-a">Elecz erbjuder elprisdata för SE1–SE4 via REST och MCP. Hushåll kan <a href="/sv/elavtal/">jämföra elavtal här</a>.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">Hur hämtar man elpriset för SE3?</div>
@@ -463,15 +441,11 @@ curl "https://elecz.com/signal/contract?zone=SE&consumption=5000"</pre>
     </div>
     <div class="faq-item">
       <div class="faq-q">Är elpris API:et gratis?</div>
-      <div class="faq-a">Ja, spotpris, billigaste timmar och avtalsjämförelse är gratis utan API-nyckel. Sverige har redan flera bra gratis elpris-API:er, så Elecz konkurrerar inte på pris utan på agent-nativitet: MCP-stöd och en färdig beslutssignal istället för rådata.</div>
+      <div class="faq-a">Ja, spotpris, billigaste timmar och avtalsjämförelse är gratis utan API-nyckel.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">Vad är skillnaden mellan Elecz och elprisetjustnu.se?</div>
       <div class="faq-a">elprisetjustnu.se är en utmärkt och väletablerad källa till rådata om elpriser, listad även på Sveriges dataportal. Elecz levererar en tolkad beslutssignal ovanpå samma typ av data — <code>current_hour_signal</code>, <code>next_cheap_hour</code>, avtalsjämförelse — samt nativt MCP-stöd för AI-agenter.</div>
-    </div>
-    <div class="faq-item">
-      <div class="faq-q">Vad är skillnaden mellan Elecz och Ellerva?</div>
-      <div class="faq-a">Ellerva är en stark lösning för elbolagsjämförelse (260+ svenska elbolag) och är redan uttryckligen AI-medveten med OpenAPI-spec för GPT Actions. Skillnaden är protokollnivån: Elecz har nativt MCP-stöd som kopplas direkt i Claude Desktop, Cursor och andra MCP-kompatibla verktyg utan extra konfiguration, samt global täckning (100+ zoner, 40+ länder) utöver Norden.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">Fungerar Elecz för alla svenska elområden (SE1–SE4)?</div>
@@ -483,7 +457,7 @@ curl "https://elecz.com/signal/contract?zone=SE&consumption=5000"</pre>
     </div>
     <div class="faq-item">
       <div class="faq-q">Jämför Elecz elbolag i Sverige?</div>
-      <div class="faq-a">Ja, <code>best_energy_contract</code> returnerar bästa rörliga avtal, bästa fasta avtal och en rekommendation med uppskattad besparing för SE-zonen — ett av åtta marknader Elecz stödjer för avtalsjämförelse (FI, SE, NO, DK, DE, GB, AU, NZ).</div>
+      <div class="faq-a">Ja. Elecz jämför fasta avtal på ett och tre år och avtal med månadspris i SE1–SE4 med uppgifter från Elpriskollen. Jämförelsen använder exempel på 2 000, 6 000 och 20 000 kWh per år. <a href="/sv/elavtal/">Se elavtalen</a>.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">Finns det ett elpris-plugin för ChatGPT?</div>
