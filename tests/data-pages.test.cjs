@@ -30,6 +30,12 @@ function install(t,{body,cc='public, max-age=37, must-revalidate',age='4',latenc
       {...env,ASSETS:{fetch:()=>{throw Error('Unexpected asset')}}},{waitUntil:p=>tasks.push(p)});
     await Promise.all(tasks);return response;}};
 }
+const geo={
+  SE1:['Luleå, Kiruna och Piteå','Kiruna','Arjeplog'],
+  SE2:['Sundsvall, Umeå och Östersund','Östersund','Umeå'],
+  SE3:['Stockholm, Göteborg och Uppsala','Uppsala','Gävle'],
+  SE4:['Malmö, Helsingborg och Lund','Lund','Värnamo'],
+};
 const decimal=new Intl.NumberFormat('sv-SE',{minimumFractionDigits:2,maximumFractionDigits:2});
 test('Swedish HTML shows Stockholm time and rounds long decimals without changing JSON',async t=>{
   const body=structuredClone(fixtures.SE3);
@@ -57,6 +63,19 @@ for(const zone of Object.keys(fixtures))test(`${zone}: one HTML fetch contains d
   const answer=html.match(/<h1>.*?<\/h1><p>(.*?)<\/p>/)[1];
   assert(html.includes(`name="description" content="${answer}"`));
   assert(answer.includes('med moms'));
+  const [cities,included,excluded]=geo[zone];
+  const title=`Elpris idag och imorgon i ${zone} – ${cities}`;
+  assert(html.includes(`<title>${title}</title>`)&&html.includes(`<h1>${title}</h1>`));
+  assert(answer.startsWith(`I ${cities}`));
+  const municipalities=html.split(`<h2>Kommuner i elområde ${zone}</h2><p>`)[1].split('</p>')[0];
+  assert(municipalities.includes(included));
+  assert(!municipalities.includes(excluded));
+  const faq=[...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)]
+    .map(match=>JSON.parse(match[1])).find(node=>node['@type']==='FAQPage');
+  assert.equal(faq.mainEntity.length,2);
+  assert(faq.mainEntity[0].acceptedAnswer.text.includes(decimal.format(core.current_period.price_ore_kwh*1.25)));
+  assert.match(faq.mainEntity[1].acceptedAnswer.text,/Inget aktuellt/);
+  if(zone==='SE2')assert(html.includes('Umeå tätort ligger i SE2. Kommunen berör även SE1.'));
   assert(answer.split(/\s+/).length>=40&&answer.split(/\s+/).length<=60,answer);
   assert.equal(mock.calls.length,1);assert.equal(new URL(mock.calls[0].url).pathname,'/signal/series');
   const json=await(await mock.request(`/data/se/${zone.toLowerCase()}.json?bot=2`)).json();

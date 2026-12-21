@@ -6,6 +6,8 @@ const source=fs.readFileSync(path.join(__dirname,'../_worker.js'),'utf8');
 const worker=import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const NOW=Date.parse('2026-12-08T10:00:00Z');
 const levels=[2000,6000,20000];
+const cityLabels={SE1:'Luleå, Kiruna och Piteå',SE2:'Sundsvall, Umeå och Östersund',
+  SE3:'Stockholm, Göteborg och Uppsala',SE4:'Malmö, Helsingborg och Lund'};
 const fixture=(z,n)=>JSON.parse(fs.readFileSync(path.join(__dirname,`fixtures/core-contracts/${z}-${n}.json`),'utf8'));
 function install(t,{change=()=>{},cc=null,age='0',reply,delay=0,spot=null}={}){
   let now=NOW;const calls=[],spotCalls=[],stored=new Map(),puts=[];
@@ -43,9 +45,11 @@ for(const z of ['SE1','SE2','SE3','SE4'])test(`${z}: three profiles, best answer
   assert.equal(structured['@type'],'Dataset');assert.equal(structured.distribution.contentUrl,`https://elecz.com/data/se/${z.toLowerCase()}/contracts.json`);
   assert(html.includes(`rel="canonical" href="https://elecz.com/data/se/${z.toLowerCase()}/contracts/"`));
   assert(!html.includes('Spot prices exclude VAT'));
-  const title=`Billigaste elavtalet i ${z} – fast pris 1 år, 3 år och rörligt`;
+  const title=`Billigaste elavtalet i ${z} – fast pris 1 år, 3 år och rörligt | ${cityLabels[z]}`;
   assert(html.includes(`<title>${title}</title>`)&&html.includes(`<h1>${title}</h1>`));
   assert(html.includes('kr/mån'));
+  assert(html.includes(`<meta name="description" content="I ${cityLabels[z]}`));
+  assert(html.includes(`<h2>Kommuner i elområde ${z}</h2>`));
   assert.equal(m.spotCalls.length,1,'only HTML looks up spot');
 });
 test('Core offer order preserved even when costs are deliberately not sorted',async t=>{
@@ -164,6 +168,15 @@ test('contract HTML combines current spot with the 6000 kWh offer without extend
   assert(answer.split(/\s+/).length>=40&&answer.split(/\s+/).length<=60,answer);
   assert(html.includes('Uppdaterad <time datetime="2026-12-06T12:55:00Z">6 dec. kl 13:55'));
   assert(html.includes('"dateModified":"2026-12-06T12:55:00Z"'));
+  const faq=[...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)]
+    .map(match=>JSON.parse(match[1])).find(node=>node['@type']==='FAQPage');
+  const [spotQa,contractQa]=faq.mainEntity;
+  assert.equal(spotQa.name,'Vad är elpriset i Stockholm just nu?');
+  assert.match(spotQa.acceptedAnswer.text,/190,38 öre\/kWh med moms/);
+  assert.equal(contractQa.name,'Vilket ettårigt fastprisavtal är billigast i Göteborg?');
+  assert(contractQa.acceptedAnswer.text.includes(`${monthly} kr/mån`));
+  for(const qa of faq.mainEntity)
+    assert(html.includes(`<h3>${qa.name}</h3><p>${qa.acceptedAnswer.text}</p>`));
   const json=await m.request('/data/se/se3/contracts.json');
   assert.equal(json.headers.get('Cache-Control'),'public, max-age=120, must-revalidate');
   assert.equal(m.spotCalls.length,1);
