@@ -36,7 +36,8 @@ test('Swedish HTML shows Stockholm time and rounds long decimals without changin
   body.current_period.price='120.061666666666';
   const mock=install(t,{body});
   const html=await(await mock.request('/data/se/se3/')).text();
-  assert(html.includes('120,06 EUR/MWh'));
+  assert(html.includes('150,08 EUR/MWh med moms'));
+  assert(html.includes('120,06 EUR/MWh utan moms'));
   assert(!html.includes('120.061666666666'));
   assert.match(html,/<time datetime="2026-12-06T12:00:00Z">6 dec\. 13:00<\/time>/);
   assert.deepEqual(await(await mock.request('/data/se/se3.json')).json(),body);
@@ -44,13 +45,19 @@ test('Swedish HTML shows Stockholm time and rounds long decimals without changin
 });
 for(const zone of Object.keys(fixtures))test(`${zone}: one HTML fetch contains data before any script`,async t=>{
   const mock=install(t);const response=await mock.request(`/data/se/${zone.toLowerCase()}/?ignored=1`);
-  const html=await response.text(),early=html.split('<h2>I dag</h2>')[0];const core=fixtures[zone];
+  const html=await response.text(),early=html.split(`<h2>Vad kostar elen i ${zone} i dag?</h2>`)[0];const core=fixtures[zone];
   assert.equal(response.status,200);assert(early.includes(zone));assert(early.includes(decimal.format(core.current_period.price_ore_kwh)+' öre/kWh'));
   assert(early.includes(decimal.format(core.current_period.price)+' EUR/MWh'));assert(early.includes(core.current_period.start_utc));
   assert(early.includes(core.current_period.end_utc));assert(early.includes(core.last_successful_check_at));
-  assert(early.includes(core.cheapest_future_periods[0].start_utc));assert(early.includes('Billigaste kommande prisperioderna'));
+  assert(early.includes(core.cheapest_future_periods[0].start_utc));assert(early.includes('Vilka kommande prisperioder är billigast?'));
   assert(!html.includes('<form'));assert(!html.includes('<script src'));assert(html.includes('"license":"https://elecz.com/terms/"'));
   assert.match(html,/<html lang="sv">/);assert(html.includes('application/ld+json'));
+  assert(html.includes(`<h2>Elpris imorgon i ${zone}</h2>`));
+  assert(html.includes(`<title>Elpris idag och imorgon i ${zone}`));
+  const answer=html.match(/<h1>.*?<\/h1><p>(.*?)<\/p>/)[1];
+  assert(html.includes(`name="description" content="${answer}"`));
+  assert(answer.includes('med moms'));
+  assert(answer.split(/\s+/).length>=40&&answer.split(/\s+/).length<=60,answer);
   assert.equal(mock.calls.length,1);assert.equal(new URL(mock.calls[0].url).pathname,'/signal/series');
   const json=await(await mock.request(`/data/se/${zone.toLowerCase()}.json?bot=2`)).json();
   assert.deepEqual(json,core);assert.equal(mock.calls.length,1);
@@ -62,8 +69,8 @@ test('contract fetch failure leaves current spot data and its cache intact',asyn
   const response=await mock.request('/data/se/se3/'),html=await response.text();
   assert.equal(response.status,200);
   assert(html.includes(decimal.format(fixtures.SE3.current_period.price_ore_kwh)+' öre/kWh'));
-  assert(html.includes('Billigaste kommande prisperioderna'));
-  assert(!html.includes('Billigast just nu'));
+  assert(html.includes('Vilka kommande prisperioder är billigast?'));
+  assert(!html.includes('Vilka elavtal är billigast just nu'));
   assert.equal(response.headers.get('Cache-Control'),'public, max-age=33, must-revalidate');
   assert.equal(mock.contractCalls.length,1);
   assert.equal(new URL(mock.contractCalls[0].url).searchParams.get('consumption'),'6000');
@@ -91,7 +98,7 @@ test('FX null preserves EUR and explains unavailable öre',async t=>{
   for(const p of [...body.today,...body.tomorrow,...body.cheapest_future_periods])p.price_ore_kwh=null;
   body.current_period.price_ore_kwh=null;for(const w of Object.values(body.best_future_windows))if(w)w.avg_price_ore_kwh=null;
   const mock=install(t,{body});const html=await(await mock.request('/data/se/se3/')).text();
-  assert(html.includes('växelkurs saknas'));assert(html.includes(decimal.format(body.current_period.price)+' EUR/MWh'));assert(!html.includes('fx_rate_missing'));
+  assert(html.includes('Växelkurs saknas'));assert(html.includes(decimal.format(body.current_period.price)+' EUR/MWh'));assert(!html.includes('fx_rate_missing'));
 });
 test('no tomorrow and negative prices are displayed with two decimals',async t=>{
   const body=structuredClone(fixtures.SE3);body.tomorrow=[];body.tomorrow_available=false;
@@ -115,7 +122,7 @@ for(const n of [92,100])test(`DST ${n} native quarters keep distinct UTC bounds`
 test('already begun/expired Core windows are hidden, never replaced or trimmed',async t=>{
   const body=structuredClone(fixtures.SE3);body.best_future_windows={1:{...body.best_future_windows['1'],start_utc:'2026-12-06T11:45:00Z',end_utc:'2026-12-06T12:45:00Z'}};
   const mock=install(t,{body});const html=await(await mock.request('/data/se/se3/')).text();
-  assert(html.includes('Inga kommande sammanhängande perioder tillgängliga'));assert(!html.split('Billigaste sammanhängande perioderna')[1].split('</section>')[0].includes('12:45:00Z'));
+  assert(html.includes('Inga kommande sammanhängande perioder tillgängliga'));assert(!html.split('När är elen billigast under flera timmar i följd?')[1].split('</section>')[0].includes('12:45:00Z'));
   assert.deepEqual(await(await mock.request('/data/se/se3.json')).json(),body,'JSON is unchanged Core evidence');
 });
 test('catalog publishes Sweden and Australia, no placeholder countries or prices',async t=>{
@@ -177,8 +184,8 @@ test('all original Worker code is byte-identical outside the approved new route 
 });
 test('HTML puts best windows before a short cheapest list; JSON keeps full ranking',async t=>{
   const mock=install(t);const html=await(await mock.request('/data/se/se3/')).text();const core=fixtures.SE3;
-  assert(html.indexOf('Billigaste sammanhängande perioderna')<html.indexOf('Billigaste kommande prisperioderna'));
-  const list=html.split('<h2>Billigaste kommande prisperioderna</h2>')[1].split('</section>')[0];
+  assert(html.indexOf('När är elen billigast under flera timmar i följd?')<html.indexOf('Vilka kommande prisperioder är billigast?'));
+  const list=html.split('<h2>Vilka kommande prisperioder är billigast?</h2>')[1].split('</section>')[0];
   const shown=(list.match(/<li>/g)||[]).length,future=core.cheapest_future_periods.filter(p=>Date.parse(p.start_utc)>START).length;
   assert.equal(shown,Math.min(12,future));
   if(future>12)assert(list.includes(`12 av ${future} billigaste kommande prisperioder visas`));

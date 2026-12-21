@@ -36,7 +36,7 @@ try:
                     assert 'not provided' not in text.lower()
                     assert 'Senaste kontroll av källan:' not in text
                 assert summaries.first.bounding_box()['y'] < height
-                assert summaries.last.bounding_box()['y'] < page.get_by_role('heading', name='Så fungerar jämförelsen och alla resultat').bounding_box()['y']
+                assert summaries.last.bounding_box()['y'] < page.get_by_role('heading', name='Hur fungerar jämförelsen?').bounding_box()['y']
                 assert page.locator('form').count() == 0
                 assert page.locator('script:not([type="application/ld+json"])').count() == 0
                 page.screenshot(path=str(screens / f'{zone}-{width}.png'), full_page=True)

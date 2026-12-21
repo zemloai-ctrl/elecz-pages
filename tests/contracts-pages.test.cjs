@@ -7,12 +7,14 @@ const worker=import('data:text/javascript;base64,'+Buffer.from(source).toString(
 const NOW=Date.parse('2026-12-08T10:00:00Z');
 const levels=[2000,6000,20000];
 const fixture=(z,n)=>JSON.parse(fs.readFileSync(path.join(__dirname,`fixtures/core-contracts/${z}-${n}.json`),'utf8'));
-function install(t,{change=()=>{},cc=null,age='0',reply,delay=0}={}){
-  let now=NOW;const calls=[],stored=new Map(),puts=[];
+function install(t,{change=()=>{},cc=null,age='0',reply,delay=0,spot=null}={}){
+  let now=NOW;const calls=[],spotCalls=[],stored=new Map(),puts=[];
   const oldFetch=globalThis.fetch,oldCaches=globalThis.caches;
   t.mock.method(Date,'now',()=>now);
-  globalThis.caches={default:{async match(key){return stored.get(key.url)?.clone()},async put(key,r){puts.push(key.url);stored.set(key.url,r)}}};
-  globalThis.fetch=async req=>{const url=new URL(req.url);calls.push(req);now+=delay;
+  globalThis.caches={default:{async match(key){return stored.get(key.url)?.clone()},async put(key,r){if(key.url.includes('/data-contract-v1/'))puts.push(key.url);stored.set(key.url,r)}}};
+  globalThis.fetch=async req=>{const url=new URL(req.url);
+    if(url.pathname==='/signal/series'){spotCalls.push(req);return spot?spot():new Response(null,{status:503});}
+    calls.push(req);now+=delay;
     assert.equal(url.pathname,'/signal/contract');assert.equal(url.searchParams.size,2);
     assert.equal(req.headers.get('Cookie'),null);assert.equal(req.headers.get('Authorization'),null);
     assert.equal(req.redirect,'manual');assert.equal(req.cache,'no-store');
@@ -21,12 +23,12 @@ function install(t,{change=()=>{},cc=null,age='0',reply,delay=0}={}){
     return reply?reply(req,data,n):new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json',...(cc?{'Cache-Control':cc}:{}),Age:age}});
   };
   t.after(()=>{globalThis.fetch=oldFetch;if(oldCaches===undefined)delete globalThis.caches;else globalThis.caches=oldCaches});
-  return {calls,puts,at(v){now=v},async request(url,init){const pending=[];const r=await(await worker).default.fetch(new Request('https://elecz.example'+url,init),{ASSETS:{fetch(){throw Error('assets')}}},{waitUntil:p=>pending.push(p)});await Promise.all(pending);return r;}};
+  return {calls,spotCalls,puts,at(v){now=v},async request(url,init){const pending=[];const r=await(await worker).default.fetch(new Request('https://elecz.example'+url,init),{ASSETS:{fetch(){throw Error('assets')}}},{waitUntil:p=>pending.push(p)});await Promise.all(pending);return r;}};
 }
 for(const z of ['SE1','SE2','SE3','SE4'])test(`${z}: three profiles, best answers first, no JavaScript and localized HTML and exact Core JSON values`,async t=>{
   const m=install(t);const r=await m.request(`/data/se/${z.toLowerCase()}/contracts/?tracking=ignored`),html=await r.text();
   assert.equal(r.status,200);assert.equal(r.headers.get('Cache-Control'),'no-store');
-  const before=html.split('<h2>Så fungerar jämförelsen')[0];
+  const before=html.split('<h2>Hur fungerar jämförelsen?')[0];
   for(const n of levels){const d=fixture(z,n);assert(before.includes(n.toLocaleString('sv-SE')+' kWh/år'));assert(before.includes(d.best_fixed.annual_cost_estimate.toLocaleString('sv-SE',{maximumFractionDigits:0})+' kr/år'));assert(before.includes('Månadspris'));}
   assert.equal(m.calls.length,3);assert(!html.includes('<form'));assert(!html.includes('<script src'));assert(html.includes('"license":"https://elecz.com/terms/"'));
   assert(!/not provided/i.test(html));assert(!html.includes('Senaste kontroll av källan:'));
@@ -41,6 +43,10 @@ for(const z of ['SE1','SE2','SE3','SE4'])test(`${z}: three profiles, best answer
   assert.equal(structured['@type'],'Dataset');assert.equal(structured.distribution.contentUrl,`https://elecz.com/data/se/${z.toLowerCase()}/contracts.json`);
   assert(html.includes(`rel="canonical" href="https://elecz.com/data/se/${z.toLowerCase()}/contracts/"`));
   assert(!html.includes('Spot prices exclude VAT'));
+  const title=`Billigaste elavtalet i ${z} – fast pris 1 år, 3 år och rörligt`;
+  assert(html.includes(`<title>${title}</title>`)&&html.includes(`<h1>${title}</h1>`));
+  assert(html.includes('kr/mån'));
+  assert.equal(m.spotCalls.length,1,'only HTML looks up spot');
 });
 test('Core offer order preserved even when costs are deliberately not sorted',async t=>{
   const m=install(t,{change:d=>{d.top_fixed_offers[0].annual_cost_estimate=100000;d.best_fixed=structuredClone(d.top_fixed_offers[0]);}});
@@ -138,3 +144,27 @@ test('routes, links, sitemap and robots',async t=>{
   const robots=fs.readFileSync(path.join(__dirname,'../robots.txt'),'utf8');assert(robots.includes('Allow: /data/'));assert(robots.includes('Disallow: /signal/'));
 });
 
+
+test('contract HTML combines current spot with the 6000 kWh offer without extending its cache',async t=>{
+  const series=require('./fixtures/core-series/SE3.json');
+  const m=install(t,{cc:'public, max-age=120',spot:()=>new Response(JSON.stringify(series),{
+    headers:{'Cache-Control':'public, max-age=20'}}),change:d=>{
+      d.last_successful_check_at='2026-12-06T12:50:00Z';
+      d.calculated_at='2026-12-06T12:55:00Z';
+    }});
+  m.at(Date.parse(series.current_period.start_utc));
+  const result=await m.request('/data/se/se3/contracts/');
+  const html=await result.text();
+  assert.equal(result.headers.get('Cache-Control'),'public, max-age=20, must-revalidate');
+  const answer=html.match(/<h1>.*?<\/h1><p>(.*?)<\/p>/)[1];
+  assert(html.includes(`name="description" content="${answer}"`));
+  assert.match(answer,/Stockholm.*190,38 öre\/kWh med moms.*billigaste tiden i dag är \d\d:\d\d–\d\d:\d\d.*morgondagens snittpris är [\d,]+ öre\/kWh med moms/);
+  const monthly=Math.round(fixture('SE3',6000).best_fixed.annual_cost_estimate/12);
+  assert(answer.includes(`fastprisavtalet kostar ${monthly} kr/mån`));
+  assert(answer.split(/\s+/).length>=40&&answer.split(/\s+/).length<=60,answer);
+  assert(html.includes('Uppdaterad <time datetime="2026-12-06T12:55:00Z">6 dec. kl 13:55'));
+  assert(html.includes('"dateModified":"2026-12-06T12:55:00Z"'));
+  const json=await m.request('/data/se/se3/contracts.json');
+  assert.equal(json.headers.get('Cache-Control'),'public, max-age=120, must-revalidate');
+  assert.equal(m.spotCalls.length,1);
+});
