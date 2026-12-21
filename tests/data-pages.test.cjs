@@ -191,7 +191,7 @@ test('all original Worker code is byte-identical outside the approved new route 
   const start=source.indexOf('// Only reviewed, published markets');
   const end=source.indexOf('export default {',start);
   assert(start>=0&&end>start);
-  let original=source.slice(0,start)+source.slice(end);
+  let original=(source.slice(0,start)+source.slice(end)).replace(/\r\n/g,'\n');
   for(const hook of [
     '    if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);\n',
     '    if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);\n',
