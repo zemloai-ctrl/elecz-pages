@@ -143,3 +143,12 @@ Current AEMO wholesale spot prices, verified free electricity hours and sampled 
 - [TAS](https://elecz.com/data/au/tas/) · [JSON](https://elecz.com/data/au/tas.json)
 - [ACT](https://elecz.com/data/au/act/) · [JSON](https://elecz.com/data/au/act.json)
 - [Free electricity hours in Australia](https://elecz.com/data/au/free-electricity-hours/) ([JSON](https://elecz.com/data/au/free-electricity-hours.json))
+## Swedish contract comparison results (release dependencies pending)
+
+- [SE1 elavtal](https://elecz.com/data/se/se1/contracts/): Core results for 2000, 6000 and 20000 kWh/year example profiles. [JSON](https://elecz.com/data/se/se1/contracts.json).
+- [SE2 elavtal](https://elecz.com/data/se/se2/contracts/): Core results for 2000, 6000 and 20000 kWh/year example profiles. [JSON](https://elecz.com/data/se/se2/contracts.json).
+- [SE3 elavtal](https://elecz.com/data/se/se3/contracts/): Core results for 2000, 6000 and 20000 kWh/year example profiles. [JSON](https://elecz.com/data/se/se3/contracts.json).
+- [SE4 elavtal](https://elecz.com/data/se/se4/contracts/): Core results for 2000, 6000 and 20000 kWh/year example profiles. [JSON](https://elecz.com/data/se/se4/contracts.json).
+
+Annual estimates are not guarantees or personal quotations. Missing or stale profiles provide no current offers. Source-check time may be unavailable in the Core projection; response-generation time is separate.
+
