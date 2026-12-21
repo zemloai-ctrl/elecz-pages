@@ -25,17 +25,18 @@ try:
                 r = page.goto(f'http://127.0.0.1:{server.server_port}/{zone}-contracts.html')
                 assert r.status == 200 and len(requests) == 1
                 assert zone.upper() in page.locator('h1').inner_text()
+                assert page.locator("html").get_attribute("lang") == "sv"
                 summaries = page.locator('.summary')
                 assert summaries.count() == 3
                 for i, level in enumerate(('2\u00a0000', '6\u00a0000', '20\u00a0000')):
                     text = summaries.nth(i).inner_text()
                     for expected in (level + ' kWh/år', 'Fast pris 1 år', 'Fast pris 3 år', 'Månadspris',
-                                     'SEK/år (estimate)', 'öre/kWh', 'Source price date: 2026-12-07'):
+                                     'kr/år (uppskattat)', 'öre/kWh', 'Prisdatum: 7 dec.'):
                         assert expected in text, expected
                     assert 'not provided' not in text.lower()
-                    assert 'Last successful source check:' not in text
+                    assert 'Senaste kontroll av källan:' not in text
                 assert summaries.first.bounding_box()['y'] < height
-                assert summaries.last.bounding_box()['y'] < page.get_by_role('heading', name='Comparison basis and full results').bounding_box()['y']
+                assert summaries.last.bounding_box()['y'] < page.get_by_role('heading', name='Hur fungerar jämförelsen?').bounding_box()['y']
                 assert page.locator('form').count() == 0
                 assert page.locator('script:not([type="application/ld+json"])').count() == 0
                 page.screenshot(path=str(screens / f'{zone}-{width}.png'), full_page=True)

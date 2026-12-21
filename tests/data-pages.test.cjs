@@ -30,15 +30,53 @@ function install(t,{body,cc='public, max-age=37, must-revalidate',age='4',latenc
       {...env,ASSETS:{fetch:()=>{throw Error('Unexpected asset')}}},{waitUntil:p=>tasks.push(p)});
     await Promise.all(tasks);return response;}};
 }
+const geo={
+  SE1:['Luleå, Kiruna och Piteå','Kiruna','Arjeplog'],
+  SE2:['Sundsvall, Umeå och Östersund','Östersund','Umeå'],
+  SE3:['Stockholm, Göteborg och Uppsala','Uppsala','Gävle'],
+  SE4:['Malmö, Helsingborg och Lund','Lund','Värnamo'],
+};
+const decimal=new Intl.NumberFormat('sv-SE',{minimumFractionDigits:2,maximumFractionDigits:2});
+test('Swedish HTML shows Stockholm time and rounds long decimals without changing JSON',async t=>{
+  const body=structuredClone(fixtures.SE3);
+  body.current_period.price='120.061666666666';
+  const mock=install(t,{body});
+  const html=await(await mock.request('/data/se/se3/')).text();
+  assert(html.includes('150,08 EUR/MWh med moms'));
+  assert(html.includes('120,06 EUR/MWh utan moms'));
+  assert(!html.includes('120.061666666666'));
+  assert.match(html,/<time datetime="2026-12-06T12:00:00Z">6 dec\. 13:00<\/time>/);
+  assert.deepEqual(await(await mock.request('/data/se/se3.json')).json(),body);
+  assert.match(await(await mock.request('/data/se/')).text(),/<html lang="sv">/);
+});
 for(const zone of Object.keys(fixtures))test(`${zone}: one HTML fetch contains data before any script`,async t=>{
   const mock=install(t);const response=await mock.request(`/data/se/${zone.toLowerCase()}/?ignored=1`);
-  const html=await response.text(),early=html.split('<h2>Today</h2>')[0];const core=fixtures[zone];
-  assert.equal(response.status,200);assert(early.includes(zone));assert(early.includes(String(core.current_period.price_ore_kwh)+' öre/kWh'));
-  assert(early.includes(core.current_period.price+' EUR/MWh'));assert(early.includes(core.current_period.start_utc));
+  const html=await response.text(),early=html.split(`<h2>Vad kostar elen i ${zone} i dag?</h2>`)[0];const core=fixtures[zone];
+  assert.equal(response.status,200);assert(early.includes(zone));assert(early.includes(decimal.format(core.current_period.price_ore_kwh)+' öre/kWh'));
+  assert(early.includes(decimal.format(core.current_period.price)+' EUR/MWh'));assert(early.includes(core.current_period.start_utc));
   assert(early.includes(core.current_period.end_utc));assert(early.includes(core.last_successful_check_at));
-  assert(early.includes(core.cheapest_future_periods[0].start_utc));assert(early.includes('Cheapest future periods'));
+  assert(early.includes(core.cheapest_future_periods[0].start_utc));assert(early.includes('Vilka kommande prisperioder är billigast?'));
   assert(!html.includes('<form'));assert(!html.includes('<script src'));assert(html.includes('"license":"https://elecz.com/terms/"'));
-  assert.match(html,/<html lang="en">/);assert(html.includes('application/ld+json'));
+  assert.match(html,/<html lang="sv">/);assert(html.includes('application/ld+json'));
+  assert(html.includes(`<h2>Elpris imorgon i ${zone}</h2>`));
+  assert(html.includes(`<title>Elpris idag och imorgon i ${zone}`));
+  const answer=html.match(/<h1>.*?<\/h1><p>(.*?)<\/p>/)[1];
+  assert(html.includes(`name="description" content="${answer}"`));
+  assert(answer.includes('med moms'));
+  const [cities,included,excluded]=geo[zone];
+  const title=`Elpris idag och imorgon i ${zone} – ${cities}`;
+  assert(html.includes(`<title>${title}</title>`)&&html.includes(`<h1>${title}</h1>`));
+  assert(answer.startsWith(`I ${cities}`));
+  const municipalities=html.split(`<h2>Kommuner i elområde ${zone}</h2><p>`)[1].split('</p>')[0];
+  assert(municipalities.includes(included));
+  assert(!municipalities.includes(excluded));
+  const faq=[...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)]
+    .map(match=>JSON.parse(match[1])).find(node=>node['@type']==='FAQPage');
+  assert.equal(faq.mainEntity.length,2);
+  assert(faq.mainEntity[0].acceptedAnswer.text.includes(decimal.format(core.current_period.price_ore_kwh*1.25)));
+  assert.match(faq.mainEntity[1].acceptedAnswer.text,/Inget aktuellt/);
+  if(zone==='SE2')assert(html.includes('Umeå tätort ligger i SE2. Kommunen berör även SE1.'));
+  assert(answer.split(/\s+/).length>=40&&answer.split(/\s+/).length<=60,answer);
   assert.equal(mock.calls.length,1);assert.equal(new URL(mock.calls[0].url).pathname,'/signal/series');
   const json=await(await mock.request(`/data/se/${zone.toLowerCase()}.json?bot=2`)).json();
   assert.deepEqual(json,core);assert.equal(mock.calls.length,1);
@@ -49,9 +87,9 @@ test('contract fetch failure leaves current spot data and its cache intact',asyn
   const mock=install(t,{contractReply:()=>{throw new Error('contract connection failed')}});
   const response=await mock.request('/data/se/se3/'),html=await response.text();
   assert.equal(response.status,200);
-  assert(html.includes(String(fixtures.SE3.current_period.price_ore_kwh)+' öre/kWh'));
-  assert(html.includes('Cheapest future periods'));
-  assert(!html.includes('Billigast just nu'));
+  assert(html.includes(decimal.format(fixtures.SE3.current_period.price_ore_kwh)+' öre/kWh'));
+  assert(html.includes('Vilka kommande prisperioder är billigast?'));
+  assert(!html.includes('Vilka elavtal är billigast just nu'));
   assert.equal(response.headers.get('Cache-Control'),'public, max-age=33, must-revalidate');
   assert.equal(mock.contractCalls.length,1);
   assert.equal(new URL(mock.contractCalls[0].url).searchParams.get('consumption'),'6000');
@@ -70,7 +108,7 @@ for(const cc of ['no-store','public, max-age=0','private, max-age=90','public, m
 for(const status of ['stale','unavailable'])test(status+' keeps Core status/reason and hides all price recommendations',async t=>{
   const body=structuredClone(fixtures.SE3);body.status=status;body.reason='source_check_failed';
   const mock=install(t,{body});const response=await mock.request('/data/se/se3/'),html=await response.text();
-  assert(html.includes('source_check_failed'));assert(!html.includes(body.current_period.price+' EUR/MWh'));
+  assert(html.includes(status==='stale'?'Prisuppgifterna är inaktuella':'Prisuppgifter saknas'));assert(!html.includes('source_check_failed'));assert(!html.includes(decimal.format(body.current_period.price)+' EUR/MWh'));
   assert(!html.includes('<table>'));assert.equal(response.headers.get('Cache-Control'),'no-store');
   assert.deepEqual(await(await mock.request('/data/se/se3.json')).json(),body);
 });
@@ -79,13 +117,13 @@ test('FX null preserves EUR and explains unavailable öre',async t=>{
   for(const p of [...body.today,...body.tomorrow,...body.cheapest_future_periods])p.price_ore_kwh=null;
   body.current_period.price_ore_kwh=null;for(const w of Object.values(body.best_future_windows))if(w)w.avg_price_ore_kwh=null;
   const mock=install(t,{body});const html=await(await mock.request('/data/se/se3/')).text();
-  assert(html.includes('FX missing'));assert(html.includes(body.current_period.price+' EUR/MWh'));assert(html.includes('fx_rate_missing'));
+  assert(html.includes('Växelkurs saknas'));assert(html.includes(decimal.format(body.current_period.price)+' EUR/MWh'));assert(!html.includes('fx_rate_missing'));
 });
-test('no tomorrow and negative source prices are displayed verbatim',async t=>{
+test('no tomorrow and negative prices are displayed with two decimals',async t=>{
   const body=structuredClone(fixtures.SE3);body.tomorrow=[];body.tomorrow_available=false;
   body.current_period.price='-19.876';body.current_period.price_ore_kwh=-22.6586;
   const mock=install(t,{body});const html=await(await mock.request('/data/se/se3/')).text();
-  assert(html.includes('-22.6586 öre/kWh'));assert(html.includes('-19.876 EUR/MWh'));assert(html.includes('Prices have not been published'));
+  assert(html.includes('−22,66 öre/kWh'));assert(html.includes('−19,88 EUR/MWh'));assert(html.includes('Priserna har ännu inte publicerats'));
 });
 for(const minutes of [5,15,30,60])test(`native ${minutes}-minute fields are not resampled`,async t=>{
   const body=structuredClone(fixtures.SE3);const period={...body.current_period,resolution_minutes:minutes,start_utc:new Date(START).toISOString(),end_utc:new Date(START+minutes*60000).toISOString()};
@@ -103,7 +141,7 @@ for(const n of [92,100])test(`DST ${n} native quarters keep distinct UTC bounds`
 test('already begun/expired Core windows are hidden, never replaced or trimmed',async t=>{
   const body=structuredClone(fixtures.SE3);body.best_future_windows={1:{...body.best_future_windows['1'],start_utc:'2026-12-06T11:45:00Z',end_utc:'2026-12-06T12:45:00Z'}};
   const mock=install(t,{body});const html=await(await mock.request('/data/se/se3/')).text();
-  assert(html.includes('No future windows available'));assert(!html.includes('12:45:00Z</time></li>'));
+  assert(html.includes('Inga kommande sammanhängande perioder tillgängliga'));assert(!html.split('När är elen billigast under flera timmar i följd?')[1].split('</section>')[0].includes('12:45:00Z'));
   assert.deepEqual(await(await mock.request('/data/se/se3.json')).json(),body,'JSON is unchanged Core evidence');
 });
 test('catalog publishes Sweden and Australia, no placeholder countries or prices',async t=>{
@@ -116,7 +154,7 @@ test('catalog publishes Sweden and Australia, no placeholder countries or prices
 });
 test('cache errors and upstream failures do not expose old current prices',async t=>{
   const mock=install(t,{cacheError:true,reply:()=>{throw Error('offline')}});const response=await mock.request('/data/se/se3/');
-  assert.equal(response.status,503);assert((await response.text()).includes('Data unavailable'));assert.equal(response.headers.get('Cache-Control'),'no-store');
+  assert.equal(response.status,503);assert((await response.text()).includes('Prisuppgifter saknas'));assert.equal(response.headers.get('Cache-Control'),'no-store');
 });
 test('unsupported or credentialed proxy forwards unchanged and never uses 300s cache',async t=>{
   const mock=install(t,{reply:()=>new Response('origin',{headers:{'Cache-Control':'no-store'}})});
@@ -165,11 +203,11 @@ test('all original Worker code is byte-identical outside the approved new route 
 });
 test('HTML puts best windows before a short cheapest list; JSON keeps full ranking',async t=>{
   const mock=install(t);const html=await(await mock.request('/data/se/se3/')).text();const core=fixtures.SE3;
-  assert(html.indexOf('Best future continuous windows')<html.indexOf('Cheapest future periods'));
-  const list=html.split('<h2>Cheapest future periods</h2>')[1].split('</section>')[0];
+  assert(html.indexOf('När är elen billigast under flera timmar i följd?')<html.indexOf('Vilka kommande prisperioder är billigast?'));
+  const list=html.split('<h2>Vilka kommande prisperioder är billigast?</h2>')[1].split('</section>')[0];
   const shown=(list.match(/<li>/g)||[]).length,future=core.cheapest_future_periods.filter(p=>Date.parse(p.start_utc)>START).length;
   assert.equal(shown,Math.min(12,future));
-  if(future>12)assert(list.includes(`12 cheapest of ${future} future periods shown`));
+  if(future>12)assert(list.includes(`12 av ${future} billigaste kommande prisperioder visas`));
   assert.deepEqual(await(await mock.request('/data/se/se3.json')).json(),core);
 });
 test('stale/unavailable Core answer is held 60 s at the edge but never for clients',async t=>{

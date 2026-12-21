@@ -28,12 +28,16 @@ try:
                 response = page.goto(f"http://127.0.0.1:{server.server_port}/{zone.lower()}.html")
                 assert response.status == 200 and len(requests) == 1
                 summary = page.locator(".summary")
-                for value in (str(core["current_period"]["price_ore_kwh"]) + " öre/kWh",
-                              core["current_period"]["price"], core["current_period"]["start_utc"],
-                              core["current_period"]["end_utc"], core["last_successful_check_at"]):
-                    assert value in summary.inner_text()
+                assert page.locator("html").get_attribute("lang") == "sv"
+                period = core["current_period"]
+                for price, unit in ((period["price_ore_kwh"], "öre/kWh"), (period["price"], "EUR/MWh")):
+                    formatted = f"{float(price):,.2f}".replace(",", " ").replace(".", ",").replace("-", "−")
+                    assert f"{formatted} {unit}" in summary.inner_text()
+                for stamp in (period["start_utc"], period["end_utc"], core["last_successful_check_at"]):
+                    value = summary.locator(f'time[datetime="{stamp}"]')
+                    assert value.count() and stamp not in value.first.inner_text()
                 assert zone in page.locator("h1").inner_text()
-                assert page.get_by_role("heading", name="Best future continuous windows", exact=True).bounding_box()["y"] < height
+                assert page.get_by_role("heading", name="När är elen billigast under flera timmar i följd?", exact=True).bounding_box()["y"] < height
                 assert page.locator("form").count() == 0
                 page.screenshot(path=str(screens / f"{zone.lower()}-{width}.png"), full_page=False)
                 page.close()

@@ -754,9 +754,13 @@ async function periodSignal(request, url, render, ctx, hasNoBody) {
 
 // Only reviewed, published markets appear in either catalog or routes.
 const DATA_MARKETS = Object.freeze([{code:"se",name:"Sweden",timezone:"Europe/Stockholm",areas:["SE1","SE2","SE3","SE4"]}]);
-const DATA_FORMATTERS = Object.fromEntries(DATA_MARKETS.map(m=>[m.timezone,
-  new Intl.DateTimeFormat("en-GB",{timeZone:m.timezone,year:"numeric",month:"2-digit",day:"2-digit",
-    hour:"2-digit",minute:"2-digit",timeZoneName:"short"})]));
+const SWEDISH_ZONE = "Europe/Stockholm";
+const SWEDISH_DATE = new Intl.DateTimeFormat("sv-SE",{timeZone:SWEDISH_ZONE,day:"numeric",month:"short"});
+const SWEDISH_CLOCK = new Intl.DateTimeFormat("sv-SE",{timeZone:SWEDISH_ZONE,hour:"2-digit",minute:"2-digit"});
+const SWEDISH_DAY = new Intl.DateTimeFormat("sv-SE",{timeZone:SWEDISH_ZONE,dateStyle:"short"});
+const SWEDISH_DECIMAL = new Intl.NumberFormat("sv-SE",{minimumFractionDigits:2,maximumFractionDigits:2});
+const SWEDISH_INTEGER = new Intl.NumberFormat("sv-SE",{maximumFractionDigits:0});
+const SWEDISH_SPOT_FOOTER = "Spotpriserna visas med 25 % moms och utan moms. Nätavgift och elhandlarens påslag ingår inte. Källa: ENTSO-E. Beräkningar: Elecz.";
 const SERIES_DEADLINE = "X-Elecz-Series-Deadline";
 // The HTML answer stays short; JSON keeps Core's full ranking unchanged.
 const DATA_CHEAPEST_SHOWN = 12;
@@ -837,16 +841,154 @@ async function dataSeries(zone,origin,render,ctx) {
     return {text,data,deadline:0,status:503};
   }
 }
-function dataTime(value,tz) {
-  const d=new Date(value);if(!value||!Number.isFinite(d.getTime()))return "Not available";
-  return DATA_FORMATTERS[tz].format(d);
+function swedishTime(value,separator=" ") {
+  const d=new Date(value);
+  if(!value||!Number.isFinite(d.getTime()))return "Ej tillgänglig";
+  const label=/^\d{4}-\d{2}-\d{2}$/.test(value)?SWEDISH_DATE.format(d):SWEDISH_DATE.format(d)+separator+SWEDISH_CLOCK.format(d);
+  return `<time datetime="${escapeHtml(value)}">${escapeHtml(label)}</time>`;
 }
-function dataPeriod(p,tz) {
-  return `<time datetime="${escapeHtml(p.start_utc)}">${escapeHtml(p.start_utc)}</time> – <time datetime="${escapeHtml(p.end_utc)}">${escapeHtml(p.end_utc)}</time><small>${escapeHtml(dataTime(p.start_utc,tz))} – ${escapeHtml(dataTime(p.end_utc,tz))}</small>`;
+function dataPeriod(p) {
+  const start=new Date(p.start_utc),end=new Date(p.end_utc);
+  if(!Number.isFinite(end.getTime()))return swedishTime(p.start_utc);
+  const endLabel=SWEDISH_DAY.format(start)===SWEDISH_DAY.format(end)
+    ?SWEDISH_CLOCK.format(end):SWEDISH_DATE.format(end)+" "+SWEDISH_CLOCK.format(end);
+  return `${swedishTime(p.start_utc)}–<time datetime="${escapeHtml(p.end_utc)}">${escapeHtml(endLabel)}</time>`;
 }
+const SWEDISH_CITIES={
+  SE1:["Luleå","Kiruna","Piteå"],
+  SE2:["Sundsvall","Umeå","Östersund"],
+  SE3:["Stockholm","Göteborg","Uppsala"],
+  SE4:["Malmö","Helsingborg","Lund"],
+};
+const SWEDISH_CITY_LIST=new Intl.ListFormat("sv-SE");
+// Svenska kraftnät's network areas overlaid with SCB RegSO 2025 municipal boundaries.
+// The list excludes municipalities with significant overlap in more than one bidding area.
+const SWEDISH_MUNICIPALITIES={
+  SE1: [
+    "Arvidsjaur","Boden","Gällivare","Haparanda","Jokkmokk","Kalix","Kiruna","Luleå",
+    "Pajala","Piteå","Älvsbyn","Överkalix","Övertorneå",
+  ],
+  SE2: [
+    "Berg","Bjurholm","Bräcke","Dorotea","Hudiksvall","Härnösand","Kramfors","Krokom",
+    "Ljusdal","Nordanstig","Nordmaling","Ragunda","Sollefteå","Storuman","Strömsund","Sundsvall",
+    "Söderhamn","Timrå","Vilhelmina","Vännäs","Ånge","Åre","Åsele","Örnsköldsvik",
+    "Östersund",
+  ],
+  SE3: [
+    "Ale","Alingsås","Aneby","Arboga","Arvika","Askersund","Avesta","Bengtsfors",
+    "Bollebygd","Borlänge","Borås","Botkyrka","Boxholm","Dals-Ed","Danderyd","Degerfors",
+    "Eda","Ekerö","Eksjö","Enköping","Eskilstuna","Essunga","Fagersta","Falköping",
+    "Filipstad","Finspång","Flen","Forshaga","Färgelanda","Gagnef","Gnesta","Gotland",
+    "Grums","Grästorp","Gullspång","Göteborg","Götene","Habo","Hagfors","Hallsberg",
+    "Hallstahammar","Hammarö","Haninge","Heby","Hedemora","Herrljunga","Hjo","Hofors",
+    "Huddinge","Håbo","Hällefors","Härryda","Järfälla","Jönköping","Karlsborg","Karlskoga",
+    "Karlstad","Katrineholm","Kil","Kinda","Knivsta","Kristinehamn","Kumla","Kungsbacka",
+    "Kungsör","Kungälv","Köping","Laxå","Lekeberg","Leksand","Lerum","Lidingö",
+    "Lidköping","Lilla Edet","Lindesberg","Linköping","Ljusnarsberg","Ludvika","Lysekil","Malung-Sälen",
+    "Mariestad","Mark","Mellerud","Mjölby","Motala","Mullsjö","Munkedal","Munkfors",
+    "Mölndal","Nacka","Nora","Norberg","Norrköping","Norrtälje","Nykvarn","Nyköping",
+    "Nynäshamn","Nässjö","Orust","Oxelösund","Partille","Sala","Salem","Sigtuna",
+    "Skara","Skinnskatteberg","Skövde","Smedjebacken","Sollentuna","Solna","Sotenäs","Stenungsund",
+    "Stockholm","Storfors","Strängnäs","Strömstad","Sundbyberg","Sunne","Surahammar","Säffle",
+    "Säter","Söderköping","Södertälje","Tanum","Tibro","Tidaholm","Tierp","Tjörn",
+    "Torsby","Tranemo","Tranås","Trollhättan","Trosa","Tyresö","Täby","Töreboda",
+    "Uddevalla","Ulricehamn","Upplands-Bro","Upplands Väsby","Uppsala","Vadstena","Valdemarsvik","Vallentuna",
+    "Vansbro","Vara","Vaxholm","Vimmerby","Vingåker","Vårgårda","Vänersborg","Värmdö",
+    "Västervik","Västerås","Ydre","Åmål","Årjäng","Åtvidaberg","Älvkarleby","Öckerö",
+    "Ödeshög","Örebro","Österåker","Östhammar",
+  ],
+  SE4: [
+    "Alvesta","Bjuv","Borgholm","Bromölla","Burlöv","Båstad","Emmaboda","Eslöv",
+    "Halmstad","Helsingborg","Hylte","Hässleholm","Höganäs","Högsby","Hörby","Höör",
+    "Kalmar","Karlshamn","Karlskrona","Klippan","Kristianstad","Kävlinge","Laholm","Landskrona",
+    "Lessebo","Ljungby","Lomma","Lund","Malmö","Markaryd","Mönsterås","Mörbylånga",
+    "Nybro","Olofström","Osby","Perstorp","Ronneby","Simrishamn","Sjöbo","Skurup",
+    "Staffanstorp","Svalöv","Svedala","Sölvesborg","Tingsryd","Tomelilla","Torsås","Trelleborg",
+    "Uppvidinge","Vellinge","Ystad","Åstorp","Älmhult","Ängelholm","Örkelljunga","Östra Göinge",
+  ],
+};
+const SWEDISH_VAT_FACTOR=1.25;
+
 function dataPrice(p,window=false) {
-  const ore=p[window?"avg_price_ore_kwh":"price_ore_kwh"],eur=p[window?"avg_price":"price"];
-  return `${ore==null?"öre/kWh unavailable (FX missing)":escapeHtml(ore)+" öre/kWh"} <small>${escapeHtml(eur)} ${escapeHtml(p.unit||"EUR/MWh")}</small>`;
+  const ore=p[window?"avg_price_ore_kwh":"price_ore_kwh"],eur=Number(p[window?"avg_price":"price"]);
+  const prices=[[ore,"öre/kWh"],[eur,p.unit||"EUR/MWh"]].filter(([price])=>Number.isFinite(price));
+  const formatted=factor=>prices.map(([price,unit])=>`${SWEDISH_DECIMAL.format(price*factor)} ${escapeHtml(unit)}`).join(" · ");
+  if(!prices.length)return "Pris saknas";
+  return `${formatted(SWEDISH_VAT_FACTOR)} med moms <small>${formatted(1)} utan moms${ore==null?" · Växelkurs saknas":""}</small>`;
+}
+
+function currentSwedishPeriod(data,now) {
+  const current=data?.current_period;
+  return data?.status==="ok"&&current&&Date.parse(current.start_utc)<=now&&Date.parse(current.end_utc)>now?current:null;
+}
+
+function monthlyContractCost(offer) {
+  return `${SWEDISH_INTEGER.format(offer.annual_cost_estimate/12)} kr/mån`;
+}
+
+function swedishSpotPrice(current) {
+  return Number.isFinite(current?.price_ore_kwh)
+    ?`${SWEDISH_DECIMAL.format(current.price_ore_kwh*SWEDISH_VAT_FACTOR)} öre/kWh med moms`
+    :null;
+}
+
+function cheapestSwedishYear(comparison) {
+  return comparison?.top_fixed_offers.find(o=>o.contract_duration_months===12);
+}
+
+function swedishMunicipalitySection(zone) {
+  const border=zone==="SE2"?" Umeå tätort ligger i SE2. Kommunen berör även SE1.":"";
+  return `<section><h2>Kommuner i elområde ${zone}</h2><p>${escapeHtml(SWEDISH_CITY_LIST.format(SWEDISH_MUNICIPALITIES[zone]))}.</p>
+    <p>Listan bygger på <a href="https://www.svk.se/aktorsportalen/balansansvarig-part/balansavrakning/">Svenska kraftnäts nätområden</a>
+    och <a href="https://www.scb.se/vara-tjanster/oppna-data/oppna-geodata/regso/">SCB:s kommungränser via RegSO</a>.
+    Kommuner som berör flera elområden eller har osäker täckning i kartan har utelämnats.${border}
+    Kontrollera din adress på <a href="https://www.natomraden.se/">Nätområden.se</a>.</p></section>`;
+}
+
+function swedishCityFaq(zone,data,comparison,now) {
+  const [spotCity,contractCity]=SWEDISH_CITIES[zone];
+  const price=swedishSpotPrice(currentSwedishPeriod(data,now));
+  const offer=cheapestSwedishYear(comparison);
+  const items=[
+    [`Vad är elpriset i ${spotCity} just nu?`,price
+      ?`Spotpriset i ${spotCity} (${zone}) är ${price}. Nätavgift och elhandlarens påslag ingår inte.`
+      :`Aktuellt spotpris i ${spotCity} (${zone}) är inte tillgängligt.`],
+    [`Vilket ettårigt fastprisavtal är billigast i ${contractCity}?`,offer
+      ?`I jämförelsen för ${zone} vid 6 000 kWh per år är ${offer.product_name} från ${offer.provider} billigast bland ettåriga fastprisavtal, med en uppskattad kostnad på ${monthlyContractCost(offer)}. Nätavgift ingår inte.`
+      :`Inget aktuellt ettårigt fastprisavtal visas för ${zone} vid 6 000 kWh per år.`],
+  ];
+  return {
+    html:`<section><h2>Vanliga frågor om el i ${zone}</h2>${items.map(([question,answer])=>
+      `<h3>${escapeHtml(question)}</h3><p>${escapeHtml(answer)}</p>`).join("")}</section>`,
+    schema:{"@context":"https://schema.org","@type":"FAQPage",mainEntity:items.map(([name,text])=>
+      ({"@type":"Question",name,acceptedAnswer:{"@type":"Answer",text}}))},
+  };
+}
+
+function swedishAnswer(zone,data,comparison,now) {
+  const current=currentSwedishPeriod(data,now);
+  const localDay=SWEDISH_DAY.format(now);
+  const cheapest=data?.status==="ok"?data.today.reduce((best,p)=>{
+    if(SWEDISH_DAY.format(new Date(p.start_utc))!==localDay)return best;
+    return !best||Number(p.price)<Number(best.price)?p:best;
+  },null):null;
+  const tomorrow=data?.status==="ok"&&data.tomorrow_available?data.tomorrow:[];
+  let avg=null;
+  if(tomorrow.length&&tomorrow.every(p=>Number.isFinite(p.price_ore_kwh))){
+    const minutes=tomorrow.reduce((total,p)=>total+p.resolution_minutes,0);
+    avg=tomorrow.reduce((total,p)=>total+p.price_ore_kwh*p.resolution_minutes,0)/minutes;
+  }
+  const offer=cheapestSwedishYear(comparison);
+  const currentPrice=swedishSpotPrice(current)??"inte tillgängligt";
+  const cheapestTime=cheapest
+    ?`${SWEDISH_CLOCK.format(new Date(cheapest.start_utc))}–${SWEDISH_CLOCK.format(new Date(cheapest.end_utc))}`
+    :"inte tillgänglig";
+  const average=avg==null?"inte tillgängligt":`${SWEDISH_DECIMAL.format(avg*SWEDISH_VAT_FACTOR)} öre/kWh med moms`;
+  return `I ${SWEDISH_CITY_LIST.format(SWEDISH_CITIES[zone])} (${zone}) är spotpriset just nu ${currentPrice}; billigaste tiden i dag är ${cheapestTime}, morgondagens snittpris är ${average} och billigaste ettåriga fastprisavtalet ${offer?"kostar "+monthlyContractCost(offer):"är inte tillgängligt"}. Avtalsjämförelsen gäller 6 000 kWh per år. Nätavgift ingår inte.`;
+}
+
+function updatedSwedishHtml(value) {
+  return value?`<p>Uppdaterad ${swedishTime(value," kl ")}</p>`:"";
 }
 function dataDataset(area,market=DATA_MARKETS.find(m=>m.areas.includes(area))) {
   const url=`https://elecz.com/data/${market.code}/${area.toLowerCase()}`;
@@ -857,30 +999,34 @@ function dataDataset(area,market=DATA_MARKETS.find(m=>m.areas.includes(area))) {
 }
 function dataCatalog(markets=DATA_MARKETS){return {"@context":"https://schema.org","@type":"DataCatalog",name:"Elecz electricity price data",
   url:"https://elecz.com/data/",dataset:markets.flatMap(m=>m.areas.flatMap(z=>m.code==="se"?[dataDataset(z,m),contractDataset(z)]:[dataDataset(z,m)]))};}
-function dataShell(title,description,canonical,content,structured,footer="Spot prices exclude VAT, network charges and supplier margin. Source: ENTSO-E; calculations: Elecz.") {
-  const json=JSON.stringify(structured).replace(/</g,"\\u003c");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="https://elecz.com${canonical}"><style>body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:auto;padding:1rem;color:#14251e;background:#fbfdfb}a{color:#145a3b}h1{font-size:1.6rem}h2{font-size:1.2rem}small{display:block;color:#43584d}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #dce5df}nav{display:flex;gap:1rem;flex-wrap:wrap}.notice{padding:1rem;background:#fff0ce}.summary{border-left:4px solid #20754d;padding-left:1rem}li{margin:.5rem 0}.scroll{overflow:auto}</style></head><body><main>${content}</main><footer><p>${escapeHtml(footer)}</p><nav><a href="/data/">Data</a><a href="/sv/">Elecz på svenska</a><a href="/cheapest-hours/">Cheapest hours</a><a href="/electricity-price-mcp/">MCP</a></nav></footer><script type="application/ld+json">${json}</script></body></html>`;
+function dataShell(title,description,canonical,content,structured,footer="Spot prices exclude VAT, network charges and supplier margin. Source: ENTSO-E; calculations: Elecz.",lang="en",faq=null) {
+  const jsonLd=value=>`<script type="application/ld+json">${JSON.stringify(value).replace(/</g,"\\u003c")}</script>`;
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="https://elecz.com${canonical}"><style>body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:auto;padding:1rem;color:#14251e;background:#fbfdfb}a{color:#145a3b}h1{font-size:1.6rem}h2{font-size:1.2rem}small{display:block;color:#43584d}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #dce5df}nav{display:flex;gap:1rem;flex-wrap:wrap}.notice{padding:1rem;background:#fff0ce}.summary{border-left:4px solid #20754d;padding-left:1rem}li{margin:.5rem 0}.scroll{overflow:auto}</style></head><body><main>${content}</main><footer><p>${escapeHtml(footer)}</p><nav><a href="/data/">${lang==="sv"?"Elprisdata":"Data"}</a><a href="/sv/">Elecz på svenska</a><a href="/cheapest-hours/">${lang==="sv"?"Billigaste timmarna":"Cheapest hours"}</a><a href="/electricity-price-mcp/">MCP</a></nav></footer>${jsonLd(structured)}${faq?jsonLd(faq):""}</body></html>`;
 }
 function dataAreaHtml(data,area,now,contracts=null) {
   const market=DATA_MARKETS.find(m=>m.areas.includes(area));
-  const tz=market.timezone,active=data.status==="ok";
-  const current=active&&data.current_period&&Date.parse(data.current_period.start_utc)<=now&&Date.parse(data.current_period.end_utc)>now?data.current_period:null;
+  const active=data.status==="ok";
+  const current=currentSwedishPeriod(data,now);
   const future=active?data.cheapest_future_periods.filter(p=>Date.parse(p.start_utc)>now):[];
   const windows=active?Object.entries(data.best_future_windows).filter(([,p])=>p&&Date.parse(p.start_utc)>now):[];
-  const title=`Elpris ${area} idag – spotpris och billigaste perioder`;
-  let html=`<h1>${title}</h1><section class="summary" aria-label="Current price and freshness">`;
-  if(!active)html+=`<p class="notice"><strong>${data.status==="stale"?"Data is not up to date (stale)":"Data unavailable"}.</strong> ${escapeHtml(data.reason??"")}. No current price or future recommendation is shown.</p>`;
-  else html+=`<h2>Price now</h2>${current?`<p><strong>${dataPrice(current)}</strong></p><p>${dataPeriod(current,tz)} · ${escapeHtml(current.resolution_minutes)} min</p>`:'<p>Current period unavailable. No current price is shown.</p>'}`;
-  html+=`<p>Last successful check: <time datetime="${escapeHtml(data.last_successful_check_at??"")}">${escapeHtml(data.last_successful_check_at??"Not available")}</time><br>Source: ${escapeHtml(data.source??"Not available")}; calculations: Elecz</p></section>`;
-  html+=`<section><h2>Best future continuous windows</h2>${windows.length?'<ul>'+windows.map(([h,p])=>`<li><strong>${escapeHtml(h)} hours</strong> — ${dataPrice(p,true)}<br>${dataPeriod(p,tz)}</li>`).join('')+'</ul>':'<p>No future windows available.</p>'}</section>`;
+  const title=`Elpris idag och imorgon i ${area} – ${SWEDISH_CITY_LIST.format(SWEDISH_CITIES[area])}`;
+  const answer=swedishAnswer(area,data,contracts,now);
+  const updated=data.content_changed_at||data.last_successful_check_at;
+  let html=`<h1>${title}</h1><p>${escapeHtml(answer)}</p>${updatedSwedishHtml(updated)}<section class="summary" aria-label="Aktuellt spotpris och senaste kontroll">`;
+  if(!active)html+=`<p class="notice"><strong>${data.status==="stale"?"Prisuppgifterna är inaktuella":"Prisuppgifter saknas"}.</strong> Aktuella priser och kommande perioder visas inte.</p>`;
+  else html+=`<h2>Vad kostar elen i ${area} just nu?</h2>${current?`<p><strong>${dataPrice(current)}</strong></p><p>${dataPeriod(current)} · ${escapeHtml(current.resolution_minutes)} min</p>`:'<p>Pris saknas för den aktuella perioden.</p>'}`;
+  html+=`<p>Senaste kontroll: ${swedishTime(data.last_successful_check_at)}<br>Källa: ${escapeHtml(data.source??"Ej tillgänglig")}. Beräkningar: Elecz</p></section>`;
+  html+=`<section><h2>När är elen billigast under flera timmar i följd?</h2>${windows.length?'<ul>'+windows.map(([h,p])=>`<li><strong>${escapeHtml(h)} tim</strong> — ${dataPrice(p,true)}<br>${dataPeriod(p)}</li>`).join('')+'</ul>':'<p>Inga kommande sammanhängande perioder tillgängliga.</p>'}</section>`;
   const shown=future.slice(0,DATA_CHEAPEST_SHOWN);
-  html+=`<section><h2>Cheapest future periods</h2>${shown.length?'<ol>'+shown.map(p=>`<li>${dataPeriod(p,tz)} · ${escapeHtml(p.resolution_minutes)} min — ${dataPrice(p)}</li>`).join('')+'</ol>'+(future.length>shown.length?`<p>${shown.length} cheapest of ${future.length} future periods shown. Full ranking: <a href="/data/${market.code}/${area.toLowerCase()}.json">JSON</a>.</p>`:''):'<p>No future periods available.</p>'}</section>`;
+  html+=`<section><h2>Vilka kommande prisperioder är billigast?</h2>${shown.length?'<ol>'+shown.map(p=>`<li>${dataPeriod(p)} · ${escapeHtml(p.resolution_minutes)} min — ${dataPrice(p)}</li>`).join('')+'</ol>'+(future.length>shown.length?`<p>${shown.length} av ${future.length} billigaste kommande prisperioder visas. Hela listan: <a href="/data/${market.code}/${area.toLowerCase()}.json">JSON</a>.</p>`:''):'<p>Inga kommande prisperioder tillgängliga.</p>'}</section>`;
   if(contracts)html+=areaContractSummary(area,contracts);
-  if(active)for(const [label,rows]of[["Today",data.today],["Tomorrow",data.tomorrow]])html+=`<section><h2>${label}</h2>${rows.length?'<div class="scroll"><table><thead><tr><th>Delivery period (UTC and Stockholm)</th><th>Duration</th><th>Price</th></tr></thead><tbody>'+rows.map(p=>`<tr><td>${dataPeriod(p,tz)}</td><td>${escapeHtml(p.resolution_minutes)} min</td><td>${dataPrice(p)}</td></tr>`).join('')+'</tbody></table></div>':'<p>Prices have not been published or are unavailable.</p>'}</section>`;
-  html+=`<p>FX rate: ${escapeHtml(data.fx_rate??"Not available")}; fetched: ${escapeHtml(data.fx_fetched_at??"Unknown")}; official date: ${escapeHtml(data.fx_date??"Unknown")}; source: ${escapeHtml(data.fx_source??"Unknown")}. ${escapeHtml(data.fx_reason??"")}</p>`;
-  html+=`<nav>${market.areas.map(z=>`<a href="/data/${market.code}/${z.toLowerCase()}/">${z}</a>`).join('')}<a href="/data/${market.code}/${area.toLowerCase()}.json">JSON</a><a href="/signal/series?zone=${area}">REST API</a><a href="/data/se/${area.toLowerCase()}/contracts/">Compare contracts</a></nav>`;
-  const dataset={"@context":"https://schema.org",...dataDataset(area),...(data.content_changed_at?{dateModified:data.content_changed_at}:{})};
-  return dataShell(title,`Elpris ${area} idag: spotpris i öre/kWh, billigaste framtida perioder och 1–4 timmars fönster. ENTSO-E, Elecz.`,`/data/se/${area.toLowerCase()}/`,html,dataset);
+  if(active)for(const [label,rows]of[[`Vad kostar elen i ${area} i dag?`,data.today],[`Elpris imorgon i ${area}`,data.tomorrow]])html+=`<section><h2>${label}</h2>${rows.length?'<div class="scroll"><table><thead><tr><th>Leveransperiod (Stockholmstid)</th><th>Längd</th><th>Pris</th></tr></thead><tbody>'+rows.map(p=>`<tr><td>${dataPeriod(p)}</td><td>${escapeHtml(p.resolution_minutes)} min</td><td>${dataPrice(p)}</td></tr>`).join('')+'</tbody></table></div>':'<p>Priserna har ännu inte publicerats eller är inte tillgängliga.</p>'}</section>`;
+  html+=`<p>Växelkurs: ${data.fx_rate==null?"Ej tillgänglig":escapeHtml(String(data.fx_rate).replace(".",","))}. Hämtad: ${swedishTime(data.fx_fetched_at)}. Kursdatum: ${swedishTime(data.fx_date)}. Källa: ${escapeHtml(data.fx_source??"Ej tillgänglig")}.</p>`;
+  html+=`<nav>${market.areas.map(z=>`<a href="/data/${market.code}/${z.toLowerCase()}/">${z}</a>`).join('')}<a href="/data/${market.code}/${area.toLowerCase()}.json">JSON</a><a href="/signal/series?zone=${area}">REST API</a><a href="/data/se/${area.toLowerCase()}/contracts/">Jämför elavtal</a></nav>`;
+  const dataset={"@context":"https://schema.org",...dataDataset(area),...(updated?{dateModified:updated}:{})};
+  const faq=swedishCityFaq(area,data,contracts,now);
+  html+=swedishMunicipalitySection(area)+faq.html;
+  return dataShell(title,answer,`/data/se/${area.toLowerCase()}/`,html,dataset,SWEDISH_SPOT_FOOTER,"sv",faq.schema);
 }
 // Public contract pages consume the existing Core projection, never EI data.
 const CONTRACT_PROFILES=Object.freeze([2000,6000,20000]);
@@ -976,32 +1122,39 @@ function contractDataset(area){
     spatialCoverage:{'@type':'Place',name:`Sweden ${area}`},
     distribution:{'@type':'DataDownload',encodingFormat:'application/json',contentUrl:url+'.json'}};
 }
-function contractLabel(o){return o.contract_type==='monthly'?'Månadspris (monthly variable)':`Fast pris ${o.contract_duration_months===12?'1 år':'3 år'} (fixed)`;}
+function contractLabel(o){return o.contract_type==='monthly'?'Månadspris':`Fast pris ${o.contract_duration_months===12?'1 år':'3 år'}`;}
 function areaContractSummary(area,comparison){
   const first=(offers,duration)=>offers.find(o=>o.contract_duration_months===duration);
   const offers=[['Fast pris 1 år',first(comparison.top_fixed_offers,12)],
     ['Fast pris 3 år',first(comparison.top_fixed_offers,36)],['Månadspris',comparison.monthly_offers[0]]];
-  return `<section class="summary" lang="sv"><h2>Billigast just nu i ${area}</h2><p>Exempel: 6 000 kWh/år. Nätavgift ingår inte.</p>
-    <ul>${offers.filter(([,o])=>o).map(([label,o])=>`<li>${label}: <strong>${escapeHtml(o.provider)} — ${escapeHtml(o.product_name)}</strong> · ${escapeHtml(o.annual_cost_estimate)} SEK/år · ${escapeHtml(o.price_ore_per_kwh)} öre/kWh</li>`).join('')}</ul>
+  return `<section class="summary" lang="sv"><h2>Vilka elavtal är billigast just nu i ${area}?</h2><p>Exempel: 6 000 kWh/år. Nätavgift ingår inte.</p>
+    <ul>${offers.filter(([,o])=>o).map(([label,o])=>`<li>${label}: <strong>${escapeHtml(o.provider)} — ${escapeHtml(o.product_name)}</strong> · ${SWEDISH_INTEGER.format(o.annual_cost_estimate)} kr/år · ${monthlyContractCost(o)} · ${SWEDISH_DECIMAL.format(o.price_ore_per_kwh)} öre/kWh</li>`).join('')}</ul>
     <p><a href="/data/se/${area.toLowerCase()}/contracts/">Jämför alla avtal →</a></p></section>`;
 }
 function contractOfferHtml(o,link){
   const e=escapeHtml;
-  return `<strong>${e(o.provider)} — ${e(o.product_name)}</strong><br>${contractLabel(o)} · <strong>${e(o.annual_cost_estimate)} SEK/år (uppskattat)</strong> · ${e(o.price_ore_per_kwh)} öre/kWh`+
-    (link.order_url?` · <a href="${e(link.order_url)}" rel="nofollow sponsored noopener">Order</a>`:'')+
+  return `<strong>${e(o.provider)} — ${e(o.product_name)}</strong><br>${contractLabel(o)} · <strong>${SWEDISH_INTEGER.format(o.annual_cost_estimate)} kr/år (uppskattat)</strong> · ${monthlyContractCost(o)} · ${SWEDISH_DECIMAL.format(o.price_ore_per_kwh)} öre/kWh`+
+    (link.order_url?` · <a href="${e(link.order_url)}" rel="nofollow sponsored noopener">Teckna avtal</a>`:'')+
     (link.commercial_disclosure?`<small>${e(link.commercial_disclosure)}</small>`:'');
 }
-function contractHtml(payload){
-  const zone=payload.zone,e=escapeHtml;let html=`<h1>Elavtal ${zone} – jämför elavtal</h1><p>Tre exempelprofiler. Uppskattad årskostnad är ett jämförpris och ingen personlig offert.</p>`;
+function contractHtml(payload,spot,now){
+  const zone=payload.zone,e=escapeHtml;
+  const title=`Billigaste elavtalet i ${zone} – fast pris 1 år, 3 år och rörligt | ${SWEDISH_CITY_LIST.format(SWEDISH_CITIES[zone])}`;
+  const comparison=payload.profiles.find(p=>p.source_consumption_kwh===6000)?.comparison;
+  const answer=swedishAnswer(zone,spot,comparison,now);
+  const updated=payload.profiles.flatMap(p=>p.status==="ok"?
+    [p.comparison.calculated_at,p.last_successful_check_at].filter(value=>value&&Number.isFinite(Date.parse(value))):[])
+    .reduce((latest,value)=>!latest||Date.parse(value)>Date.parse(latest)?value:latest,null);
+  let html=`<h1>${title}</h1><p>${e(answer)}</p>${updatedSwedishHtml(updated)}`;
   // Core's first offer of each type is already its best. Read that position;
   // never sort, rank, filter the published comparison or calculate a price.
   for(const p of payload.profiles){
-    html+=`<section class="summary"><h2>${p.source_consumption_kwh.toLocaleString('sv-SE')} kWh/år · ${zone}</h2>`;
+    html+=`<section class="summary"><h2>Vilket elavtal är billigast vid ${p.source_consumption_kwh.toLocaleString('sv-SE')} kWh/år i ${zone}?</h2>`;
     const dates=[];
-    if(p.last_successful_check_at)dates.push(`Senaste kontroll av källan: <time datetime="${e(p.last_successful_check_at)}">${e(p.last_successful_check_at)}</time>`);
-    if(p.source_date)dates.push(`Source price date: ${e(p.source_date)}`);
+    if(p.last_successful_check_at)dates.push(`Senaste kontroll av källan: ${swedishTime(p.last_successful_check_at)}`);
+    if(p.source_date)dates.push(`Prisdatum: ${swedishTime(p.source_date)}`);
     if(dates.length)html+=`<p>${dates.join(' · ')}</p>`;
-    if(p.status!=='ok')html+=`<p class="notice"><strong>${p.status==='stale'?'Data is stale':'Comparison unavailable'}.</strong> ${e(p.reason)}. No current offers shown.</p>`;
+    if(p.status!=='ok')html+=`<p class="notice"><strong>${p.status==='stale'?'Uppgifterna är inaktuella':'Jämförelsen är inte tillgänglig'}.</strong> Aktuella erbjudanden visas inte.</p>`;
     else{
       const d=p.comparison;const best=[];const seen=new Set();
       for(let i=0;i<d.top_fixed_offers.length;i++){const o=d.top_fixed_offers[i];if(!seen.has(o.contract_duration_months)){seen.add(o.contract_duration_months);best.push([o,p.order_links.top_fixed_offers[i]]);}}
@@ -1010,39 +1163,44 @@ function contractHtml(payload){
     }
     html+='</section>';
   }
-  html+='<h2>Comparison basis and full results</h2><p>Source consumption and requested consumption are identical on these pages. Core supplies the estimates at that example profile. Monthly comparison prices are not forecasts of next year’s electricity price. Network charges are separate. Partnerships do not change the order.</p>';
+  html+='<h2>Hur fungerar jämförelsen?</h2><p>Jämförpriserna och den uppskattade årskostnaden gäller den visade exempelförbrukningen. Månadskostnaden är årskostnaden delad med tolv. Jämförpriset för månadspris är ingen prognos för nästa års elpris. Nätavgift ingår inte. Samarbeten påverkar inte rangordningen.</p>';
   for(const p of payload.profiles){if(p.status!=='ok')continue;const d=p.comparison;
-    html+=`<section><h2>${p.source_consumption_kwh.toLocaleString('sv-SE')} kWh/år — basis</h2>`;
+    html+=`<section><h2>Vilka avtal finns vid ${p.source_consumption_kwh.toLocaleString('sv-SE')} kWh/år?</h2>`;
     const basis=[];
-    if(d.assumptions.source)basis.push(`Source: ${e(d.assumptions.source)}.`);
-    if(d.disclaimer)basis.push(e(d.disclaimer));
-    if(d.timestamp)basis.push(`Core response generated: ${e(d.timestamp)} (not a source check).`);
+    if(d.assumptions.source)basis.push(`Källa: ${e(d.assumptions.source)}.`);
     if(basis.length)html+=`<p>${basis.join(' ')}</p>`;
-    for(const [key,label]of[['top_fixed_offers','Fixed contracts'],['monthly_offers','Monthly contracts']]){
-      html+=`<h3>${label} — Core order</h3><ol>`;
-      for(let i=0;i<d[key].length;i++){const o=d[key][i];html+=`<li>${contractOfferHtml(o,p.order_links[key][i])}<dl><dt>VAT included</dt><dd>${o.price_includes_tax?'Yes':'No'}</dd>`;
-        if(o.discount_price_ore!=null)html+=`<dt>Campaign comparison price</dt><dd>${e(o.discount_price_ore)} öre/kWh</dd>`;
-        if(o.price_observed_at)html+=`<dt>Pris observerat</dt><dd><time datetime="${e(o.price_observed_at)}">${e(o.price_observed_at)}</time></dd>`;
-        if(o.terms_checked_at)html+=`<dt>Villkor kontrollerade</dt><dd><time datetime="${e(o.terms_checked_at)}">${e(o.terms_checked_at)}</time></dd>`;
-        html+=`<dt>Avtalsperiod</dt><dd>${o.contract_duration_months==null?'Monthly variable':e(o.contract_duration_months)+' months'}</dd></dl></li>`;}
+    for(const [key,label]of[['top_fixed_offers','Fastprisavtal'],['monthly_offers','Avtal med månadspris']]){
+      html+=`<h3>${label}</h3><ol>`;
+      for(let i=0;i<d[key].length;i++){const o=d[key][i];html+=`<li>${contractOfferHtml(o,p.order_links[key][i])}<dl><dt>Moms ingår</dt><dd>${o.price_includes_tax?'Ja':'Nej'}</dd>`;
+        if(o.discount_price_ore!=null)html+=`<dt>Jämförpris vid kampanj</dt><dd>${SWEDISH_DECIMAL.format(o.discount_price_ore)} öre/kWh</dd>`;
+        if(o.price_observed_at)html+=`<dt>Pris kontrollerat</dt><dd>${swedishTime(o.price_observed_at)}</dd>`;
+        if(o.terms_checked_at)html+=`<dt>Villkor kontrollerade</dt><dd>${swedishTime(o.terms_checked_at)}</dd>`;
+        html+=`<dt>Avtalsperiod</dt><dd>${o.contract_duration_months==null?'Rörligt månadspris':e(o.contract_duration_months)+' månader'}</dd></dl></li>`;}
       html+='</ol>';
     }
     html+='</section>';
   }
-  html+=`<nav><a href="/data/se/${zone.toLowerCase()}/">${zone} electricity prices</a><a href="/data/se/${zone.toLowerCase()}/contracts.json">Full comparison JSON</a><a href="/data/se/">Swedish data catalog</a></nav>`;
-  // Use the shared light shell without its spot-only tax/source footer.
-  return dataShell(`Elavtal ${zone} – jämför fasta elavtal och månadspris`,`Jämför elavtal ${zone}: Elecz årsestimat för 2 000, 6 000 och 20 000 kWh/år.`,`/data/se/${zone.toLowerCase()}/contracts/`,html,{'@context':'https://schema.org',...contractDataset(zone)})
-    .replace('<p>Spot prices exclude VAT, network charges and supplier margin. Source: ENTSO-E; calculations: Elecz.</p>','<p>Contract comparisons: Elecz, using Energimarknadsinspektionens jämförpriser. Nätavgifter tillkommer. Årskostnaden är en uppskattning.</p>');
+  html+=`<nav><a href="/data/se/${zone.toLowerCase()}/">${zone} – elpriser</a><a href="/data/se/${zone.toLowerCase()}/contracts.json">Hela jämförelsen (JSON)</a><a href="/data/se/">Svenska elprisdata</a></nav>`;
+  const faq=swedishCityFaq(zone,spot,comparison,now);
+  html+=swedishMunicipalitySection(zone)+faq.html;
+  return dataShell(title,answer,`/data/se/${zone.toLowerCase()}/contracts/`,html,{'@context':'https://schema.org',...contractDataset(zone),...(updated?{dateModified:updated}:{})},
+    'Källa: Elpriskollen (Energimarknadsinspektionen). Jämförelse: Elecz. Nätavgift ingår inte. Årskostnaden är en uppskattning.',"sv",faq.schema);
 }
 async function contractRoute(request,url,zone,render,ctx){
-  const entries=await Promise.all(CONTRACT_PROFILES.map(level=>contractProfile(zone,level,url.origin,render,ctx)));
+  const json=url.pathname.endsWith('.json');
+  const [entries,spot]=await Promise.all([
+    Promise.all(CONTRACT_PROFILES.map(level=>contractProfile(zone,level,url.origin,render,ctx))),
+    !json&&request.method!=='HEAD'?dataSeries(zone,url.origin,render,ctx):null
+  ]);
   const now=Date.now(),profiles=entries.map(e=>contractPublic(e,now));
   const status=profiles.every(p=>p.status==='ok')?'ok':profiles.some(p=>p.status==='ok')?'partial':profiles.some(p=>p.status==='stale')?'stale':'unavailable';
   const payload={zone,status,profiles};
   // A combined page is never fresher than its least-cacheable profile.
-  const deadline=status==='ok'?Math.min(...entries.map(e=>e.deadline)):0;
-  const json=url.pathname.endsWith('.json');
-  return new Response(request.method==='HEAD'?null:json?JSON.stringify(payload):contractHtml(payload),{
+  const spotData=spot?.data.status==='ok'&&(!spot.deadline||spot.deadline>now)?spot.data:null;
+  const current=currentSwedishPeriod(spotData,now);
+  const deadline=status==='ok'?Math.min(...entries.map(e=>e.deadline),
+    spotData?spot.deadline:Infinity,current?Date.parse(current.end_utc):Infinity):0;
+  return new Response(request.method==='HEAD'?null:json?JSON.stringify(payload):contractHtml(payload,spotData,now),{
     status:entries.every(e=>e.http_status===503)?503:200,headers:seriesHeaders(deadline,json)});
 }
 
@@ -1060,7 +1218,9 @@ async function dataRoute(request,url,render,ctx) {
     ]);
     const now=Date.now();
     const comparison=entry?contractPublic(entry,now).comparison:null;
-    const deadline=comparison?Math.min(snapshot.deadline,entry.deadline):snapshot.deadline;
+    const current=!json&&currentSwedishPeriod(snapshot.data,now);
+    const deadline=Math.min(snapshot.deadline,comparison?entry.deadline:Infinity,
+      current?Date.parse(current.end_utc):Infinity);
     return new Response(request.method==='HEAD'?null:json?snapshot.text:dataAreaHtml(snapshot.data,zone,now,comparison),
       {status:snapshot.status,headers:seriesHeaders(deadline,json)});
   }
@@ -1070,10 +1230,11 @@ async function dataRoute(request,url,render,ctx) {
     if (!country) catalog.dataset.push({'@type':'Dataset',name:'US residential electricity prices by state',url:'https://elecz.com/data/us/',description:US_DESCRIPTION});
     const content='<h1>Electricity price data</h1>'+markets.map(m=>`<h2><a href="/data/${m.code}/">${escapeHtml(m.name)}</a> · Elpris idag</h2>${m.code==='se'?'<p>SE1: northern Sweden; SE2: north-central; SE3: south-central; SE4: southern Sweden.</p>':''}<ul>`+m.areas.map(z=>`<li><a href="/data/${m.code}/${z.toLowerCase()}/">${z} — elpris idag</a> · ${m.code==="se"?`<a href="/data/se/${z.toLowerCase()}/contracts/">Elavtal</a> · `:""} <a href="/data/${m.code}/${z.toLowerCase()}.json">JSON</a></li>`).join('')+'</ul>').join('');
     if(!country) catalog.dataset.push(...auCatalog().dataset);
-    const title=country?'Electricity price data – Sweden SE1–SE4':'Electricity price data – Sweden, Australia and US states';
+    const swedishContent=country&&`<h1>Svenska elprisdata</h1><p>SE1: norra Sverige. SE2: norra Mellansverige. SE3: södra Mellansverige. SE4: södra Sverige.</p><ul>${country.areas.map(z=>`<li><a href="/data/se/${z.toLowerCase()}/">${z} – elpris i dag</a> · <a href="/data/se/${z.toLowerCase()}/contracts/">Elavtal</a> · <a href="/data/se/${z.toLowerCase()}.json">JSON</a></li>`).join('')}</ul>`;
+    const title=country?'Svenska elprisdata – SE1–SE4':'Electricity price data – Sweden, Australia and US states';
     const links=country?content:content+'<h2><a href="/data/us/">US residential electricity prices</a></h2><p>Monthly EIA averages for all 50 states and Washington DC.</p><h2><a href="/data/au/">Australian electricity data</a></h2><p>Current wholesale prices, verified free hours and offers by network. <a href="/data/au/index.json">Australia JSON catalogue</a></p>';
-    return new Response(request.method==='HEAD'?null:json?JSON.stringify(catalog):dataShell(title,country?'Elpris idag, native periods and cheapest future windows.':
-      'Explore electricity prices in Sweden and Australia and monthly EIA residential averages for all 50 US states and Washington DC. View tables and JSON data.',url.pathname,links,catalog),{headers:{'Content-Type':json?'application/json; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600'}});
+    return new Response(request.method==='HEAD'?null:json?JSON.stringify(catalog):dataShell(title,country?'Elpris i dag, prisperioder och billigaste kommande timmar.':
+      'Explore electricity prices in Sweden and Australia and monthly EIA residential averages for all 50 US states and Washington DC. View tables and JSON data.',url.pathname,country?swedishContent:links,catalog,country?SWEDISH_SPOT_FOOTER:undefined,country?"sv":"en"),{headers:{'Content-Type':json?'application/json; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600'}});
   }
   return new Response('Not found',{status:404,headers:{'Cache-Control':'no-store'}});
 }

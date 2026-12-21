@@ -6,13 +6,17 @@ const source=fs.readFileSync(path.join(__dirname,'../_worker.js'),'utf8');
 const worker=import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 const NOW=Date.parse('2026-12-08T10:00:00Z');
 const levels=[2000,6000,20000];
+const cityLabels={SE1:'Luleå, Kiruna och Piteå',SE2:'Sundsvall, Umeå och Östersund',
+  SE3:'Stockholm, Göteborg och Uppsala',SE4:'Malmö, Helsingborg och Lund'};
 const fixture=(z,n)=>JSON.parse(fs.readFileSync(path.join(__dirname,`fixtures/core-contracts/${z}-${n}.json`),'utf8'));
-function install(t,{change=()=>{},cc=null,age='0',reply,delay=0}={}){
-  let now=NOW;const calls=[],stored=new Map(),puts=[];
+function install(t,{change=()=>{},cc=null,age='0',reply,delay=0,spot=null}={}){
+  let now=NOW;const calls=[],spotCalls=[],stored=new Map(),puts=[];
   const oldFetch=globalThis.fetch,oldCaches=globalThis.caches;
   t.mock.method(Date,'now',()=>now);
-  globalThis.caches={default:{async match(key){return stored.get(key.url)?.clone()},async put(key,r){puts.push(key.url);stored.set(key.url,r)}}};
-  globalThis.fetch=async req=>{const url=new URL(req.url);calls.push(req);now+=delay;
+  globalThis.caches={default:{async match(key){return stored.get(key.url)?.clone()},async put(key,r){if(key.url.includes('/data-contract-v1/'))puts.push(key.url);stored.set(key.url,r)}}};
+  globalThis.fetch=async req=>{const url=new URL(req.url);
+    if(url.pathname==='/signal/series'){spotCalls.push(req);return spot?spot():new Response(null,{status:503});}
+    calls.push(req);now+=delay;
     assert.equal(url.pathname,'/signal/contract');assert.equal(url.searchParams.size,2);
     assert.equal(req.headers.get('Cookie'),null);assert.equal(req.headers.get('Authorization'),null);
     assert.equal(req.redirect,'manual');assert.equal(req.cache,'no-store');
@@ -21,17 +25,17 @@ function install(t,{change=()=>{},cc=null,age='0',reply,delay=0}={}){
     return reply?reply(req,data,n):new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json',...(cc?{'Cache-Control':cc}:{}),Age:age}});
   };
   t.after(()=>{globalThis.fetch=oldFetch;if(oldCaches===undefined)delete globalThis.caches;else globalThis.caches=oldCaches});
-  return {calls,puts,at(v){now=v},async request(url,init){const pending=[];const r=await(await worker).default.fetch(new Request('https://elecz.example'+url,init),{ASSETS:{fetch(){throw Error('assets')}}},{waitUntil:p=>pending.push(p)});await Promise.all(pending);return r;}};
+  return {calls,spotCalls,puts,at(v){now=v},async request(url,init){const pending=[];const r=await(await worker).default.fetch(new Request('https://elecz.example'+url,init),{ASSETS:{fetch(){throw Error('assets')}}},{waitUntil:p=>pending.push(p)});await Promise.all(pending);return r;}};
 }
-for(const z of ['SE1','SE2','SE3','SE4'])test(`${z}: three profiles, best answers first, no JavaScript and exact Core values`,async t=>{
+for(const z of ['SE1','SE2','SE3','SE4'])test(`${z}: three profiles, best answers first, no JavaScript and localized HTML and exact Core JSON values`,async t=>{
   const m=install(t);const r=await m.request(`/data/se/${z.toLowerCase()}/contracts/?tracking=ignored`),html=await r.text();
   assert.equal(r.status,200);assert.equal(r.headers.get('Cache-Control'),'no-store');
-  const before=html.split('<h2>Comparison basis')[0];
-  for(const n of levels){const d=fixture(z,n);assert(before.includes(n.toLocaleString('sv-SE')+' kWh/år'));assert(before.includes(d.best_fixed.annual_cost_estimate+' SEK/år'));assert(before.includes('Månadspris'));}
+  const before=html.split('<h2>Hur fungerar jämförelsen?')[0];
+  for(const n of levels){const d=fixture(z,n);assert(before.includes(n.toLocaleString('sv-SE')+' kWh/år'));assert(before.includes(d.best_fixed.annual_cost_estimate.toLocaleString('sv-SE',{maximumFractionDigits:0})+' kr/år'));assert(before.includes('Månadspris'));}
   assert.equal(m.calls.length,3);assert(!html.includes('<form'));assert(!html.includes('<script src'));assert(html.includes('"license":"https://elecz.com/terms/"'));
   assert(!/not provided/i.test(html));assert(!html.includes('Senaste kontroll av källan:'));
-  assert(html.includes('Source price date: 2026-12-07'));
-  assert(html.includes('response generated: 2026-12-08T10:00:00+00:00 (not a source check)'));
+  assert(html.includes('Prisdatum: <time datetime="2026-12-07">7 dec.</time>'));
+  assert(!html.includes('Core response generated'));assert(!html.includes('Core order'));assert.match(html,/<html lang="sv">/);assert(html.includes('Nätavgift ingår inte'));
   assert(!html.includes('114.77'),'current spot is not mislabelled as contract benchmark');
   const j=await(await m.request(`/data/se/${z.toLowerCase()}/contracts.json?consumption=1`)).json();
   assert.equal(j.status,'ok');assert.equal(j.profiles.length,3);assert.equal(m.calls.length,6,'actual Core has no public TTL');
@@ -41,23 +45,29 @@ for(const z of ['SE1','SE2','SE3','SE4'])test(`${z}: three profiles, best answer
   assert.equal(structured['@type'],'Dataset');assert.equal(structured.distribution.contentUrl,`https://elecz.com/data/se/${z.toLowerCase()}/contracts.json`);
   assert(html.includes(`rel="canonical" href="https://elecz.com/data/se/${z.toLowerCase()}/contracts/"`));
   assert(!html.includes('Spot prices exclude VAT'));
+  const title=`Billigaste elavtalet i ${z} – fast pris 1 år, 3 år och rörligt | ${cityLabels[z]}`;
+  assert(html.includes(`<title>${title}</title>`)&&html.includes(`<h1>${title}</h1>`));
+  assert(html.includes('kr/mån'));
+  assert(html.includes(`<meta name="description" content="I ${cityLabels[z]}`));
+  assert(html.includes(`<h2>Kommuner i elområde ${z}</h2>`));
+  assert.equal(m.spotCalls.length,1,'only HTML looks up spot');
 });
 test('Core offer order preserved even when costs are deliberately not sorted',async t=>{
   const m=install(t,{change:d=>{d.top_fixed_offers[0].annual_cost_estimate=100000;d.best_fixed=structuredClone(d.top_fixed_offers[0]);}});
   const json=await(await m.request('/data/se/se3/contracts.json')).json();assert.equal(json.profiles[0].comparison.top_fixed_offers[0].annual_cost_estimate,100000);
-  const html=await(await m.request('/data/se/se3/contracts/')).text();assert(html.indexOf('100000 SEK/år')<html.indexOf('2045 SEK/år'));
+  const html=await(await m.request('/data/se/se3/contracts/')).text();assert(html.indexOf('100 000 kr/år')<html.indexOf('2 045 kr/år'));
 });
 test('campaign, VAT and missing components are represented without campaign math',async t=>{
   const m=install(t,{change:d=>{for(const o of d.top_fixed_offers)o.discount_price_ore=75.5;d.best_fixed=structuredClone(d.top_fixed_offers[0]);}});
   const html=await(await m.request('/data/se/se3/contracts/')).text();
-  assert(html.includes('Campaign comparison price</dt><dd>75.5 öre/kWh'));assert(html.includes('VAT included</dt><dd>Yes</dd>'));
+  assert(html.includes('Jämförpris vid kampanj</dt><dd>75,50 öre/kWh'));assert(html.includes('Moms ingår</dt><dd>Ja</dd>'));
   assert(!/not provided/i.test(html));assert(!html.includes('Monthly fee (SEK/mån)'));assert(!html.includes('Supplier margin / fixed energy component'));
   const j=await(await m.request('/data/se/se3/contracts.json')).json();assert.equal(j.profiles[0].comparison.best_fixed.annual_cost_estimate,2005);
 });
 test('only available provenance is rendered; JSON retains absent fields unchanged',async t=>{
   const m=install(t,{change:d=>{d.assumptions.source_date=null;d.assumptions.source=null;d.timestamp=null;d.disclaimer=null;}});
   const html=await(await m.request('/data/se/se3/contracts/')).text();
-  for(const label of ['Senaste kontroll av källan:','Source price date:','Source:','Core response generated:','Campaign comparison price','VAT rate:','other restrictions:'])assert(!html.includes(label),label);
+  for(const label of ['Senaste kontroll av källan:','Prisdatum:','Source:','Core response generated:','Campaign comparison price','VAT rate:','other restrictions:'])assert(!html.includes(label),label);
   assert(!/not provided/i.test(html));assert(!html.includes('<p></p>'));
   const j=await(await m.request('/data/se/se3/contracts.json')).json();
   for(const p of j.profiles){assert.equal(p.last_successful_check_at,null);assert.equal(p.source_date,null);assert.equal(p.response_generated_at,null);assert.equal(p.comparison.disclaimer,null);}
@@ -65,8 +75,8 @@ test('only available provenance is rendered; JSON retains absent fields unchange
 test('available source check stays visible without a source price date',async t=>{
   const m=install(t,{change:d=>{d.last_successful_check_at='2026-12-08T09:30:00Z';d.assumptions.source_date=null;}});
   const html=await(await m.request('/data/se/se3/contracts/')).text();
-  assert(html.includes('Senaste kontroll av källan: <time datetime="2026-12-08T09:30:00Z">2026-12-08T09:30:00Z</time>'));
-  assert(!html.includes('Source price date:'));assert(!/not provided/i.test(html));
+  assert(html.includes('Senaste kontroll av källan: <time datetime="2026-12-08T09:30:00Z">8 dec. 10:30</time>'));
+  assert(!html.includes('Prisdatum:'));assert(!/not provided/i.test(html));
 });
 test('safe Elecz go link preferred; direct links require explicit verification',async t=>{
   const m=install(t,{change:d=>{const a=d.top_fixed_offers;a[0].go_url='/go/example';a[0].direct_url='https://supplier.example/order';a[0].direct_url_verified=true;a[0].commercial_disclosure='Example partnership disclosure';
@@ -103,12 +113,12 @@ test('slow third profile cannot make the already expired first profile current',
 test('missing profile is isolated, not silently replaced or dropped',async t=>{
   const m=install(t,{reply:(_,d,n)=>n===6000?new Response('error',{status:503}):new Response(JSON.stringify(d))});
   const r=await m.request('/data/se/se3/contracts.json');assert.equal(r.headers.get('Cache-Control'),'no-store');const j=await r.json();assert.equal(j.status,'partial');assert.equal(j.profiles[1].comparison,null);assert.equal(j.profiles[0].status,'ok');
-  const html=await(await m.request('/data/se/se3/contracts/')).text();assert(html.includes('6 000 kWh/år'));assert(html.includes('Comparison unavailable'));assert(html.includes('core_unavailable'));
+  const html=await(await m.request('/data/se/se3/contracts/')).text();assert(html.includes('6 000 kWh/år'));assert(html.includes('Jämförelsen är inte tillgänglig'));assert(!html.includes('core_unavailable'));
 });
 test('stale profile hides all its offers even if upstream mistakenly includes them',async t=>{
   const m=install(t,{change:(d,n)=>{if(n===6000){d.status='stale';d.reason='expired';}}});
   const j=await(await m.request('/data/se/se3/contracts.json')).json();assert.equal(j.profiles[1].status,'stale');assert.equal(j.profiles[1].comparison,null);
-  const html=await(await m.request('/data/se/se3/contracts/')).text();const section=html.split('6 000 kWh/år')[1].split('</section>')[0];assert(section.includes('Data is stale'));assert(!section.includes('Public fixture supplier'));
+  const html=await(await m.request('/data/se/se3/contracts/')).text();const section=html.split('6 000 kWh/år')[1].split('</section>')[0];assert(section.includes('Uppgifterna är inaktuella'));assert(!section.includes('Public fixture supplier'));
 });
 test('source unavailable response and transport failures held internally for only 60 seconds',async t=>{
   const m=install(t,{reply:()=>{throw Error('offline')}});let r=await m.request('/data/se/se3/contracts/');assert.equal(r.status,503);assert.equal(r.headers.get('Cache-Control'),'no-store');
@@ -138,3 +148,36 @@ test('routes, links, sitemap and robots',async t=>{
   const robots=fs.readFileSync(path.join(__dirname,'../robots.txt'),'utf8');assert(robots.includes('Allow: /data/'));assert(robots.includes('Disallow: /signal/'));
 });
 
+
+test('contract HTML combines current spot with the 6000 kWh offer without extending its cache',async t=>{
+  const series=require('./fixtures/core-series/SE3.json');
+  const m=install(t,{cc:'public, max-age=120',spot:()=>new Response(JSON.stringify(series),{
+    headers:{'Cache-Control':'public, max-age=20'}}),change:d=>{
+      d.last_successful_check_at='2026-12-06T12:50:00Z';
+      d.calculated_at='2026-12-06T12:55:00Z';
+    }});
+  m.at(Date.parse(series.current_period.start_utc));
+  const result=await m.request('/data/se/se3/contracts/');
+  const html=await result.text();
+  assert.equal(result.headers.get('Cache-Control'),'public, max-age=20, must-revalidate');
+  const answer=html.match(/<h1>.*?<\/h1><p>(.*?)<\/p>/)[1];
+  assert(html.includes(`name="description" content="${answer}"`));
+  assert.match(answer,/Stockholm.*190,38 öre\/kWh med moms.*billigaste tiden i dag är \d\d:\d\d–\d\d:\d\d.*morgondagens snittpris är [\d,]+ öre\/kWh med moms/);
+  const monthly=Math.round(fixture('SE3',6000).best_fixed.annual_cost_estimate/12);
+  assert(answer.includes(`fastprisavtalet kostar ${monthly} kr/mån`));
+  assert(answer.split(/\s+/).length>=40&&answer.split(/\s+/).length<=60,answer);
+  assert(html.includes('Uppdaterad <time datetime="2026-12-06T12:55:00Z">6 dec. kl 13:55'));
+  assert(html.includes('"dateModified":"2026-12-06T12:55:00Z"'));
+  const faq=[...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)]
+    .map(match=>JSON.parse(match[1])).find(node=>node['@type']==='FAQPage');
+  const [spotQa,contractQa]=faq.mainEntity;
+  assert.equal(spotQa.name,'Vad är elpriset i Stockholm just nu?');
+  assert.match(spotQa.acceptedAnswer.text,/190,38 öre\/kWh med moms/);
+  assert.equal(contractQa.name,'Vilket ettårigt fastprisavtal är billigast i Göteborg?');
+  assert(contractQa.acceptedAnswer.text.includes(`${monthly} kr/mån`));
+  for(const qa of faq.mainEntity)
+    assert(html.includes(`<h3>${qa.name}</h3><p>${qa.acceptedAnswer.text}</p>`));
+  const json=await m.request('/data/se/se3/contracts.json');
+  assert.equal(json.headers.get('Cache-Control'),'public, max-age=120, must-revalidate');
+  assert.equal(m.spotCalls.length,1);
+});
