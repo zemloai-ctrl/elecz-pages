@@ -861,7 +861,7 @@ function dataShell(title,description,canonical,content,structured,footer="Spot p
   const json=JSON.stringify(structured).replace(/</g,"\\u003c");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="https://elecz.com${canonical}"><style>body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:auto;padding:1rem;color:#14251e;background:#fbfdfb}a{color:#145a3b}h1{font-size:1.6rem}h2{font-size:1.2rem}small{display:block;color:#43584d}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #dce5df}nav{display:flex;gap:1rem;flex-wrap:wrap}.notice{padding:1rem;background:#fff0ce}.summary{border-left:4px solid #20754d;padding-left:1rem}li{margin:.5rem 0}.scroll{overflow:auto}</style></head><body><main>${content}</main><footer><p>${escapeHtml(footer)}</p><nav><a href="/data/">Data</a><a href="/sv/">Elecz på svenska</a><a href="/cheapest-hours/">Cheapest hours</a><a href="/electricity-price-mcp/">MCP</a></nav></footer><script type="application/ld+json">${json}</script></body></html>`;
 }
-function dataAreaHtml(data,area,now) {
+function dataAreaHtml(data,area,now,contracts=null) {
   const market=DATA_MARKETS.find(m=>m.areas.includes(area));
   const tz=market.timezone,active=data.status==="ok";
   const current=active&&data.current_period&&Date.parse(data.current_period.start_utc)<=now&&Date.parse(data.current_period.end_utc)>now?data.current_period:null;
@@ -875,6 +875,7 @@ function dataAreaHtml(data,area,now) {
   html+=`<section><h2>Best future continuous windows</h2>${windows.length?'<ul>'+windows.map(([h,p])=>`<li><strong>${escapeHtml(h)} hours</strong> — ${dataPrice(p,true)}<br>${dataPeriod(p,tz)}</li>`).join('')+'</ul>':'<p>No future windows available.</p>'}</section>`;
   const shown=future.slice(0,DATA_CHEAPEST_SHOWN);
   html+=`<section><h2>Cheapest future periods</h2>${shown.length?'<ol>'+shown.map(p=>`<li>${dataPeriod(p,tz)} · ${escapeHtml(p.resolution_minutes)} min — ${dataPrice(p)}</li>`).join('')+'</ol>'+(future.length>shown.length?`<p>${shown.length} cheapest of ${future.length} future periods shown. Full ranking: <a href="/data/${market.code}/${area.toLowerCase()}.json">JSON</a>.</p>`:''):'<p>No future periods available.</p>'}</section>`;
+  if(contracts)html+=areaContractSummary(area,contracts);
   if(active)for(const [label,rows]of[["Today",data.today],["Tomorrow",data.tomorrow]])html+=`<section><h2>${label}</h2>${rows.length?'<div class="scroll"><table><thead><tr><th>Delivery period (UTC and Stockholm)</th><th>Duration</th><th>Price</th></tr></thead><tbody>'+rows.map(p=>`<tr><td>${dataPeriod(p,tz)}</td><td>${escapeHtml(p.resolution_minutes)} min</td><td>${dataPrice(p)}</td></tr>`).join('')+'</tbody></table></div>':'<p>Prices have not been published or are unavailable.</p>'}</section>`;
   html+=`<p>FX rate: ${escapeHtml(data.fx_rate??"Not available")}; fetched: ${escapeHtml(data.fx_fetched_at??"Unknown")}; official date: ${escapeHtml(data.fx_date??"Unknown")}; source: ${escapeHtml(data.fx_source??"Unknown")}. ${escapeHtml(data.fx_reason??"")}</p>`;
   html+=`<nav>${market.areas.map(z=>`<a href="/data/${market.code}/${z.toLowerCase()}/">${z}</a>`).join('')}<a href="/data/${market.code}/${area.toLowerCase()}.json">JSON</a><a href="/signal/series?zone=${area}">REST API</a><a href="/data/se/${area.toLowerCase()}/contracts/">Compare contracts</a></nav>`;
@@ -976,6 +977,14 @@ function contractDataset(area){
     distribution:{'@type':'DataDownload',encodingFormat:'application/json',contentUrl:url+'.json'}};
 }
 function contractLabel(o){return o.contract_type==='monthly'?'Månadspris (monthly variable)':`Fast pris ${o.contract_duration_months===12?'1 år':'3 år'} (fixed)`;}
+function areaContractSummary(area,comparison){
+  const first=(offers,duration)=>offers.find(o=>o.contract_duration_months===duration);
+  const offers=[['Fast pris 1 år',first(comparison.top_fixed_offers,12)],
+    ['Fast pris 3 år',first(comparison.top_fixed_offers,36)],['Månadspris',comparison.monthly_offers[0]]];
+  return `<section class="summary" lang="sv"><h2>Billigast just nu i ${area}</h2><p>Exempel: 6 000 kWh/år. Nätavgift ingår inte.</p>
+    <ul>${offers.filter(([,o])=>o).map(([label,o])=>`<li>${label}: <strong>${escapeHtml(o.provider)} — ${escapeHtml(o.product_name)}</strong> · ${escapeHtml(o.annual_cost_estimate)} SEK/år · ${escapeHtml(o.price_ore_per_kwh)} öre/kWh</li>`).join('')}</ul>
+    <p><a href="/data/se/${area.toLowerCase()}/contracts/">Jämför alla avtal →</a></p></section>`;
+}
 function contractOfferHtml(o,link){
   const e=escapeHtml;
   return `<strong>${e(o.provider)} — ${e(o.product_name)}</strong><br>${contractLabel(o)} · <strong>${e(o.annual_cost_estimate)} SEK/år (uppskattat)</strong> · ${e(o.price_ore_per_kwh)} öre/kWh`+
@@ -1043,9 +1052,18 @@ async function dataRoute(request,url,render,ctx) {
   if(contracts)return contractRoute(request,url,contracts[1].toUpperCase(),render,ctx);
   const match=/^\/data\/([a-z]{2})\/([a-z0-9-]+)(?:\/|\.json)$/.exec(url.pathname);
   const market=match&&DATA_MARKETS.find(m=>m.code===match[1]);
-  if(market?.areas.some(z=>z.toLowerCase()===match[2])){const zone=match[2].toUpperCase(),snapshot=await dataSeries(zone,url.origin,render,ctx),json=url.pathname.endsWith('.json');
-    return new Response(request.method==='HEAD'?null:json?snapshot.text:dataAreaHtml(snapshot.data,zone,Date.now()),
-      {status:snapshot.status,headers:seriesHeaders(snapshot.deadline,json)});}
+  if(market?.areas.some(z=>z.toLowerCase()===match[2])){
+    const zone=match[2].toUpperCase(),json=url.pathname.endsWith('.json');
+    const [snapshot,entry]=await Promise.all([
+      dataSeries(zone,url.origin,render,ctx),
+      market.code==='se'&&!json&&request.method!=='HEAD'?contractProfile(zone,6000,url.origin,render,ctx):null
+    ]);
+    const now=Date.now();
+    const comparison=entry?contractPublic(entry,now).comparison:null;
+    const deadline=comparison?Math.min(snapshot.deadline,entry.deadline):snapshot.deadline;
+    return new Response(request.method==='HEAD'?null:json?snapshot.text:dataAreaHtml(snapshot.data,zone,now,comparison),
+      {status:snapshot.status,headers:seriesHeaders(deadline,json)});
+  }
   const country=DATA_MARKETS.find(m=>url.pathname===`/data/${m.code}/`);
   if(["/data/","/data/index.json"].includes(url.pathname)||country){
     const markets=country?[country]:DATA_MARKETS,catalog=dataCatalog(markets),json=url.pathname.endsWith('.json');
