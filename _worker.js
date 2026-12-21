@@ -999,9 +999,57 @@ function dataDataset(area,market=DATA_MARKETS.find(m=>m.areas.includes(area))) {
 }
 function dataCatalog(markets=DATA_MARKETS){return {"@context":"https://schema.org","@type":"DataCatalog",name:"Elecz electricity price data",
   url:"https://elecz.com/data/",dataset:markets.flatMap(m=>m.areas.flatMap(z=>m.code==="se"?[dataDataset(z,m),contractDataset(z)]:[dataDataset(z,m)]))};}
-function dataShell(title,description,canonical,content,structured,footer="Spot prices exclude VAT, network charges and supplier margin. Source: ENTSO-E; calculations: Elecz.",lang="en",faq=null) {
+const SWEDISH_CONSUMER_PROFILE_KWH = 6000;
+const SWEDISH_CONSUMER_PATH = "/sv/elavtal/";
+const SWEDISH_CONSUMER_SLOT = "<!-- SWEDISH_CONTRACT_OFFERS -->";
+const SWEDISH_COMPARISON_FOOTER =
+  '<a href="/sv/elavtal/">Jämför elavtal</a><a href="/sv/integritet/">Integritetspolicy</a>' +
+  '<a href="/sv/villkor/">Användarvillkor</a><a href="/sv/jamforelseprinciper/">Så jämför vi</a><a href="/sv/kontakt/">Kontakt</a>';
+
+function swedishConsumerArea(zone, profile) {
+  const id = zone.toLowerCase();
+  const city = SWEDISH_CITIES[zone][0];
+  const check = `<p class="checked">Senaste kontroll hos källan: ${swedishTime(profile.last_successful_check_at)}</p>`;
+  let offers;
+  if (profile.status === "ok") {
+    const { top_fixed_offers, monthly_offers } = profile.comparison;
+    const { top_fixed_offers: fixedLinks, monthly_offers: monthlyLinks } = profile.order_links;
+    const best = duration => {
+      const index = top_fixed_offers.findIndex(offer => offer.contract_duration_months === duration);
+      return [top_fixed_offers[index], fixedLinks[index]];
+    };
+    offers = `<ul class="offers">${[best(12), best(36), [monthly_offers[0], monthlyLinks[0]]]
+      .map(([offer, link], index) => `<li>${offer ? contractOfferHtml(offer, link) + (offer.contract_type === "monthly"
+        ? "<small>Beräknat på aktuellt jämförpris – ingen prognos för årets elkostnad.</small>" : "") :
+        ["Fast pris 1 år", "Fast pris 3 år", "Månadspris"][index] + " · Inget aktuellt erbjudande"}</li>`).join("")}</ul>`;
+  } else {
+    const message = profile.status === "stale" ? "Uppgifterna är inaktuella." : "Jämförelsen är inte tillgänglig just nu.";
+    offers = `<p class="notice">${message} Inga aktuella erbjudanden visas.</p>`;
+  }
+  return `<section class="area" id="${id}"><h2>${zone} · ${city}</h2>${check}${offers}
+    <p><a href="/data/se/${id}/contracts/">Se hela jämförelsen för ${zone} (2 000, 6 000 och 20 000 kWh/år)</a></p></section>`;
+}
+
+async function swedishConsumerContracts(request, url, env, render, ctx) {
+  const asset = await env.ASSETS.fetch(new Request(url.origin + SWEDISH_CONSUMER_PATH));
+  if (!asset.ok || !asset.headers.get("Content-Type")?.includes("text/html")) return asset;
+  if (request.method === "HEAD") return new Response(null, {headers: seriesHeaders(0, false)});
+  const template = await asset.text();
+  if (!template.includes(SWEDISH_CONSUMER_SLOT)) {
+    return new Response("Jämförelsesidan är inte tillgänglig just nu.", {status: 503, headers: {"Cache-Control": "no-store"}});
+  }
+  const zones = DATA_MARKETS.find(market => market.code === "se").areas;
+  const entries = await Promise.all(zones.map(zone => contractProfile(zone, SWEDISH_CONSUMER_PROFILE_KWH, url.origin, render, ctx)));
+  const now = Date.now();
+  const profiles = entries.map(entry => contractPublic(entry, now));
+  const content = zones.map((zone, index) => swedishConsumerArea(zone, profiles[index])).join("");
+  const deadline = profiles.every(profile => profile.status === "ok") ? Math.min(...entries.map(entry => entry.deadline)) : 0;
+  return new Response(template.replace(SWEDISH_CONSUMER_SLOT, () => content), {headers: seriesHeaders(deadline, false)});
+}
+
+function dataShell(title,description,canonical,content,structured,footer="Spot prices exclude VAT, network charges and supplier margin. Source: ENTSO-E; calculations: Elecz.",lang="en",faq=null,swedishComparison=false) {
   const jsonLd=value=>`<script type="application/ld+json">${JSON.stringify(value).replace(/</g,"\\u003c")}</script>`;
-  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="https://elecz.com${canonical}"><style>body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:auto;padding:1rem;color:#14251e;background:#fbfdfb}a{color:#145a3b}h1{font-size:1.6rem}h2{font-size:1.2rem}small{display:block;color:#43584d}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #dce5df}nav{display:flex;gap:1rem;flex-wrap:wrap}.notice{padding:1rem;background:#fff0ce}.summary{border-left:4px solid #20754d;padding-left:1rem}li{margin:.5rem 0}.scroll{overflow:auto}</style></head><body><main>${content}</main><footer><p>${escapeHtml(footer)}</p><nav><a href="/data/">${lang==="sv"?"Elprisdata":"Data"}</a><a href="/sv/">Elecz på svenska</a><a href="/cheapest-hours/">${lang==="sv"?"Billigaste timmarna":"Cheapest hours"}</a><a href="/electricity-price-mcp/">MCP</a></nav></footer>${jsonLd(structured)}${faq?jsonLd(faq):""}</body></html>`;
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="https://elecz.com${canonical}"><style>body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:auto;padding:1rem;color:#14251e;background:#fbfdfb}a{color:#145a3b}h1{font-size:1.6rem}h2{font-size:1.2rem}small{display:block;color:#43584d}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #dce5df}nav{display:flex;gap:1rem;flex-wrap:wrap}.notice{padding:1rem;background:#fff0ce}.summary{border-left:4px solid #20754d;padding-left:1rem}li{margin:.5rem 0}.scroll{overflow:auto}</style></head><body><main>${content}</main><footer><p>${escapeHtml(footer)}</p><nav><a href="/data/">${lang==="sv"?"Elprisdata":"Data"}</a><a href="/sv/">Elecz på svenska</a><a href="/cheapest-hours/">${lang==="sv"?"Billigaste timmarna":"Cheapest hours"}</a><a href="/electricity-price-mcp/">MCP</a>${swedishComparison?SWEDISH_COMPARISON_FOOTER:""}</nav></footer>${jsonLd(structured)}${faq?jsonLd(faq):""}</body></html>`;
 }
 function dataAreaHtml(data,area,now,contracts=null) {
   const market=DATA_MARKETS.find(m=>m.areas.includes(area));
@@ -1026,7 +1074,7 @@ function dataAreaHtml(data,area,now,contracts=null) {
   const dataset={"@context":"https://schema.org",...dataDataset(area),...(updated?{dateModified:updated}:{})};
   const faq=swedishCityFaq(area,data,contracts,now);
   html+=swedishMunicipalitySection(area)+faq.html;
-  return dataShell(title,answer,`/data/se/${area.toLowerCase()}/`,html,dataset,SWEDISH_SPOT_FOOTER,"sv",faq.schema);
+  return dataShell(title,answer,`/data/se/${area.toLowerCase()}/`,html,dataset,SWEDISH_SPOT_FOOTER,"sv",faq.schema,true);
 }
 // Public contract pages consume the existing Core projection, never EI data.
 const CONTRACT_PROFILES=Object.freeze([2000,6000,20000]);
@@ -1184,7 +1232,7 @@ function contractHtml(payload,spot,now){
   const faq=swedishCityFaq(zone,spot,comparison,now);
   html+=swedishMunicipalitySection(zone)+faq.html;
   return dataShell(title,answer,`/data/se/${zone.toLowerCase()}/contracts/`,html,{'@context':'https://schema.org',...contractDataset(zone),...(updated?{dateModified:updated}:{})},
-    'Källa: Elpriskollen (Energimarknadsinspektionen). Jämförelse: Elecz. Nätavgift ingår inte. Årskostnaden är en uppskattning.',"sv",faq.schema);
+    'Källa: Elpriskollen (Energimarknadsinspektionen). Jämförelse: Elecz. Nätavgift ingår inte. Årskostnaden är en uppskattning.',"sv",faq.schema,true);
 }
 async function contractRoute(request,url,zone,render,ctx){
   const json=url.pathname.endsWith('.json');
@@ -1813,6 +1861,7 @@ export default {
     }
     if (path === US_PATH || path === US_JSON) return usRoute(request,url,RENDER,env.ELECZ_USAGE_INTERNAL_TOKEN);
     if (path === "/data/au" || path.startsWith("/data/au/")) return auDataRoute(request,url,RENDER,ctx,env.ELECZ_USAGE_INTERNAL_TOKEN);
+    if ((request.method === "GET" || request.method === "HEAD") && (path === "/sv/elavtal" || path === SWEDISH_CONSUMER_PATH)) return swedishConsumerContracts(request,url,env,RENDER,ctx);
     if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);
     // Public rolling 24h request counter. Cloudflare credentials stay server-side.
     if (path === "/usage") {
