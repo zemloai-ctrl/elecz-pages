@@ -237,7 +237,7 @@ const AU_FREE = {state:"available",offers:[{market:"AU_VIC",retailer:"Example Re
     timezone:"Australia/Melbourne",days:["MON"],max_kwh_per_day:24,max_kwh_per_hour:8},
   eligibility:{smart_meter_required:true,conditions:["Residential customers only."]},
   order:{url:"https://retailer.example/order"},retailer_verified_on:"2026-12-06",
-  availability:[{networks:["Powercor"],included_postcodes:["3220"],daily_supply_charge_aud_incl_gst:"1.10",
+  availability:[{source_eligibility:[{information:"Meter <required>",metadata:"hide me"},{description:"New customers only"},{internal:"hide me"}],networks:["Powercor"],included_postcodes:["3220"],daily_supply_charge_aud_incl_gst:"1.10",
     data_checked_at:"2026-12-06T12:00:00Z",source_urls:["https://retailer.example/source"]}]}]};
 
 function auFixture(req, spotOverrides={}) {
@@ -292,8 +292,9 @@ test("Victorian HTML preserves free-hour conditions, source and network offer li
   const mock=install(t,{reply:auFixture});
   const html=await(await mock.request("/data/au/vic/")).text();
   for(const text of ["-1.25 AUD c/kWh","wholesale spot price is negative","11:00–14:00","24 kWh/day","8 kWh/hour",
-    "Smart meter required","Residential customers only","Free Midday &lt;plan&gt;","Plan source","src=data","Data checked"])
+    "Smart meter required","Residential customers only","Free Midday &lt;plan&gt;","Plan source","src=data","Data checked","Meter &lt;required&gt;","New customers only"])
     assert(html.includes(text),text);
+  assert.doesNotMatch(html,/hide me/);
   const data=await(await mock.request("/data/au/vic.json")).json();
   assert.deepEqual(data.free_hours.offers[0].availability[0].included_postcodes,["3220"]);
 });
