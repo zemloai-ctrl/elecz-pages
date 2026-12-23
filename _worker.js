@@ -1480,7 +1480,11 @@ function auFreeHtml(o, timezone) {
     <ul>${o.availability.map(a=>`<li>${escapeHtml((a.networks??[]).join(", "))} ·
     ${a.daily_supply_charge_aud_incl_gst==null?"Check daily supply charge":`AUD ${escapeHtml(a.daily_supply_charge_aud_incl_gst)}/day incl. GST`}
     ${a.meter_types?.length?` · ${escapeHtml(a.meter_types.join(", "))}`:""}
-    ${(a.source_eligibility??[]).map(item=>escapeHtml(typeof item==="string"?item:JSON.stringify(item))).join("; ")}
+    ${(a.source_eligibility??[]).flatMap(item=>{
+      if(typeof item==="string") return item.trim() && !/^(?:\{|\[)/.test(item.trim()) ? [item.trim()] : [];
+      const value=[item?.information,item?.description].find(text=>typeof text==="string"&&text.trim());
+      return value ? [value.trim()] : [];
+    }).map(escapeHtml).join("; ")}
     · Data checked ${auTime(a.data_checked_at,timezone)} · ${(a.source_urls??[]).map(u=>auLink(u,"Plan source")).join(" ")}</li>`).join("")}</ul>
     <p>${auLink(o.order_url,"Retailer terms and sign-up")} ${o.order?.phone?escapeHtml("Call "+o.order.phone):""} ·
     ${auLink(o.retailer_source_url,"Retailer source")} ${o.retailer_verified_on?`· Verified ${escapeHtml(o.retailer_verified_on)}`:""}</p></article>`;

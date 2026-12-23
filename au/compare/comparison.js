@@ -58,8 +58,8 @@ function offerCard(offer, recommended, shared) {
       const url = new URL(offer.go_url);
       if (url.origin === location.origin && url.pathname === '/go/au-offer' &&
           url.searchParams.get('zone') === 'AU' && url.searchParams.has('sig')) {
-        url.searchParams.set('src', 'web');
-        const link = node('a', offer.go_link_type === 'retailer_website' ? 'Visit retailer website' : 'View plan at retailer');
+        url.searchParams.set('src', 'compare');
+        const link = node('a', 'Visit retailer website');
         link.href = url.href;
         card.append(link);
       }
@@ -167,7 +167,7 @@ async function submit(event) {
   const controller = new AbortController();
   active = controller;
   const input = { postcode: postcode.value, consumption: Number(consumption.value) };
-  const query = new URLSearchParams({ zone: 'AU', postcode: input.postcode, consumption: String(input.consumption) });
+  const query = new URLSearchParams({ zone: 'AU', src: 'compare', postcode: input.postcode, consumption: String(input.consumption) });
   if (meter.value) query.set('meter_type', meter.value);
   if (distributor.value) query.set('distributor', distributor.value);
   result.replaceChildren();

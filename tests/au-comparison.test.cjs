@@ -22,7 +22,7 @@ function harness(fetch=async()=>{throw new Error('unexpected fetch');}) {
   elements['#postcode'].value='2650'; elements['#consumption'].value='4500';
   let timeout;
   const context=vm.createContext({document:{querySelector:s=>elements[s],createElement:tag=>new Element(tag)},
-    Intl,URLSearchParams,AbortController,fetch,setTimeout:f=>(timeout=f,1),clearTimeout:()=>{}});
+    Intl,URL,location:{origin:"https://elecz.com"},URLSearchParams,AbortController,fetch,setTimeout:f=>(timeout=f,1),clearTimeout:()=>{}});
   vm.runInContext(source,context);
   return { context,elements,render:data=>context.render(data,{postcode:'2650',consumption:4500}),
     submit:()=>context.submit({preventDefault(){}}),text:()=>elements['#comparison-result'].textContent,
@@ -62,7 +62,7 @@ test('refined retry sends exact distributor and only supported parameters',async
   h.elements['#distributor'].value=fixture.groups[2];h.elements['#meter-type'].value='Type 6';
   await h.submit();const q=new URL('https://test.invalid'+calls[0]).searchParams;
   assert.equal(q.get('distributor'),fixture.groups[2]);assert.equal(q.get('meter_type'),'Type 6');
-  assert.deepEqual([...q.keys()].sort(),['zone','postcode','consumption','distributor','meter_type'].sort());
+  assert.deepEqual([...q.keys()].sort(),['zone','postcode','consumption','distributor','meter_type','src'].sort());
   assert.equal(q.get('zone'),'AU');
 });
 for (const input of ['abc','200','２０００','12345']) test('invalid postcode does not call API: '+input,async()=>{
@@ -142,3 +142,17 @@ for(const count of [undefined,1,0,-1,1.5,true,'11','<img src=x onerror=alert(1)>
     assert.match(cards(h)[0].textContent,/1,976\.54/);
   });
 }
+
+test('comparison only renders its own AU redirect and attributes the click to compare',()=>{
+  const h=harness();
+  const offer={...fixture.offer,go_url:'https://elecz.com/go/au-offer?zone=AU&sig=example'};
+  h.render(available({offers:[offer],recommended:offer}));
+  const link=cards(h)[0].children.find(node=>node.tag==='a');
+  assert.equal(link.textContent,'Visit retailer website');
+  assert.equal(new URL(link.href).searchParams.get('src'),'compare');
+  for(const go_url of [undefined,'https://other.invalid/go/au-offer?zone=AU&sig=example']){
+    const invalid={...offer,go_url};
+    h.render(available({offers:[invalid],recommended:invalid}));
+    assert.equal(cards(h)[0].children.some(node=>node.tag==='a'),false);
+  }
+});
