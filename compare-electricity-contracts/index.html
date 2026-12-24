@@ -155,12 +155,12 @@
       {
         "@type": "Question",
         "name": "Does Elecz earn commission from contract switches?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Elecz has no live affiliate partnerships as of August 2026. When commercial partnerships are added, they will only affect the switch link a user is sent to (the action_link) — never which contract is calculated as recommended. The ranking logic has no input for commission or affiliate status; it selects purely by estimated annual cost." }
+        "acceptedAnswer": { "@type": "Answer", "text": "Some offer links are affiliate links: Elecz may earn a commission when a contract is signed through them. Commission only affects which link a user is sent to (the action_link) — never which contract is ranked or calculated as recommended. The ranking logic has no input for commission or affiliate status; it selects purely by estimated annual cost." }
       },
       {
         "@type": "Question",
         "name": "Which countries does contract comparison support?",
-        "acceptedAnswer": { "@type": "Answer", "text": "best_energy_contract currently supports Finland, Sweden, Norway, Denmark, Germany, Great Britain, Australia, and New Zealand. spot_price and cheapest_hours cover a wider set of markets — see the full coverage table for details." }
+        "acceptedAnswer": { "@type": "Answer", "text": "best_energy_contract currently supports Finland, Sweden (SE1–SE4), Italy and Australia. In Sweden it lists the lowest-cost offers in each category without a single recommendation. spot_price and cheapest_hours cover a wider set of markets — see the full coverage table for details." }
       },
       {
         "@type": "Question",
@@ -197,7 +197,7 @@
   </p>
   <p class="hero-agent-line">Ask it directly in ChatGPT — Elecz is listed in the Plugin Directory as "Elecz — Electricity Prices," no setup required. Claude, Grok, Cursor, and any other MCP-compatible client can connect the same way via MCP. And it's independent: commission never influences which contract is calculated as best — see <a href="#independence" style="color:var(--accent2);">how that's enforced</a>.</p>
   <div class="hero-stats">
-    <div class="stat"><div class="stat-num">8</div><div class="stat-label">countries</div></div>
+    <div class="stat"><div class="stat-num">4</div><div class="stat-label">countries</div></div>
     <div class="stat"><div class="stat-num">current</div><div class="stat-label">market data</div></div>
     <div class="stat"><div class="stat-num">0%</div><div class="stat-label">commission-influenced ranking</div></div>
     <div class="stat"><div class="stat-num">€0</div><div class="stat-label">no API key</div></div>
@@ -206,6 +206,29 @@
     <a href="https://chatgpt.com/plugins/plugin_asdk_app_6a24c971acc48191bb99f2a694d24fbf" class="btn-primary" target="_blank" rel="noopener">💬 Open in ChatGPT →</a>
     <a href="https://elecz.com/mcp" class="btn-secondary">Connect via MCP →</a>
     <a href="/docs/" class="btn-secondary">REST API docs</a>
+  </div>
+</div>
+
+<div class="section" id="countries">
+  <h2>Compare contracts by country</h2>
+  <p class="section-sub">The same comparison is published as a regular web page in each supported country, in the local language. Offers are ranked by estimated annual cost; commission never changes the order.</p>
+  <div class="usecase-grid">
+    <a class="usecase-card" href="/fi/sahkosopimukset/" hreflang="fi" style="text-decoration:none;">
+      <div class="usecase-title">🇫🇮 Finland</div>
+      <div class="usecase-desc">Spot and fixed contracts for three typical households, from the Energy Authority's public offer data.</div>
+    </a>
+    <a class="usecase-card" href="/sv/elavtal/" hreflang="sv" style="text-decoration:none;">
+      <div class="usecase-title">🇸🇪 Sweden</div>
+      <div class="usecase-desc">Fixed 1- and 3-year and monthly-price contracts in SE1–SE4, from Elpriskollen (Energimarknadsinspektionen).</div>
+    </a>
+    <a class="usecase-card" href="/it/confronto/" hreflang="it" style="text-decoration:none;">
+      <div class="usecase-title">🇮🇹 Italy</div>
+      <div class="usecase-desc">Household electricity offers compared across the Italian market zones.</div>
+    </a>
+    <a class="usecase-card" href="/au/compare/" hreflang="en-AU" style="text-decoration:none;">
+      <div class="usecase-title">🇦🇺 Australia</div>
+      <div class="usecase-desc">Retail plans compared by postcode and distribution network.</div>
+    </a>
   </div>
 </div>
 
@@ -305,7 +328,7 @@ down this page, without needing to know any of it exists.</span></pre>
   <h2>How <code style="font-family:var(--mono);font-size:0.85em;color:var(--accent2)">recommended</code> is calculated</h2>
   <p class="section-sub">The ranking logic is the same in every supported zone — and it has never had a path for commercial influence.</p>
   <div class="fact-line">
-    <strong>Commission never influences which contract is calculated as recommended.</strong> As of August 2026, Elecz has no live affiliate partnerships — the ranking selects purely by lowest <code>annual_cost_estimate</code> for your stated consumption. If commercial partnerships are added in the future, they will only affect the <code>action_link</code> a user is sent to switch — never which contract is calculated as <code>recommended</code>. Recommendation logic and monetization are architecturally separate layers.
+    <strong>Commission never influences which contract is calculated as recommended.</strong> The ranking selects purely by lowest <code>annual_cost_estimate</code> for your stated consumption. Some offer links are affiliate links; commission only affects the <code>action_link</code> a user is sent to switch — never which contract is ranked or calculated as <code>recommended</code>. Recommendation logic and monetization are architecturally separate layers.
   </div>
   <ul style="list-style:none;">
     <li style="padding:14px 0;border-top:1px solid var(--border);font-size:0.92rem;color:var(--text2);line-height:1.7;"><strong style="color:var(--text)">Cost basis:</strong> <code style="font-family:var(--mono);font-size:0.82rem;color:var(--accent2)">annual_cost_estimate</code> is computed from each contract's pricing structure (spot margin, fixed rate, standing charge) against your stated annual consumption and heating type.</li>
@@ -379,11 +402,11 @@ colder months."</span></pre>
     </div>
     <div class="faq-item">
       <div class="faq-q">Does Elecz earn commission from contract switches?</div>
-      <div class="faq-a">Elecz has no live affiliate partnerships as of August 2026. When commercial partnerships are added, they will only affect the switch link a user is sent to (<code>action_link</code>) — never which contract is calculated as <code>recommended</code>. See <a href="#independence">how the ranking logic works</a> above.</div>
+      <div class="faq-a">Some offer links are affiliate links: Elecz may earn a commission when a contract is signed through them. Commission only affects the switch link a user is sent to (<code>action_link</code>) — never which contract is ranked or calculated as <code>recommended</code>. See <a href="#independence">how the ranking logic works</a> above.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">Which countries does contract comparison support?</div>
-      <div class="faq-a"><code>best_energy_contract</code> currently supports Finland, Sweden, Norway, Denmark, Germany, Great Britain, Australia, and New Zealand. <code>spot_price</code> and <code>cheapest_hours</code> cover a much wider set of markets — see the <a href="/docs/">full coverage table</a> for details.</div>
+      <div class="faq-a"><code>best_energy_contract</code> currently supports Finland, Sweden (SE1–SE4), Italy and Australia. In Sweden it lists the lowest-cost offers in each category without a single recommendation. <code>spot_price</code> and <code>cheapest_hours</code> cover a much wider set of markets — see the <a href="/docs/">full coverage table</a> for details.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">Can an AI agent compare electricity contracts for me?</div>
@@ -426,7 +449,7 @@ colder months."</span></pre>
   </div>
 </div>
 
-<aside style="max-width:860px;margin:24px auto;padding:24px">Some links are affiliate links. If you sign up through them, Elecz may earn a commission. Commissions do not affect the order of the comparison. <a href="/how-we-compare/">How we compare (Finland)</a></aside><footer>
+<aside style="max-width:860px;margin:24px auto;padding:24px">Some links are affiliate links. If you sign up through them, Elecz may earn a commission. Commissions do not affect the order of the comparison. <a href="/how-we-compare/">How we compare</a></aside><footer>
   <p>
     ⚡ <a href="/">Elecz.com</a> · Sakari Korkia-Aho, Kokkola, Finland ·
     Data: ENTSO-E · Octopus Agile · AEMO · EM6 ·
