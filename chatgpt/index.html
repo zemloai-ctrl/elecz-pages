@@ -76,7 +76,7 @@
         "name": "Can ChatGPT compare electricity contracts?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes, for supported markets. The evaluate-electricity-contract skill provides electricity contract comparison data for Finland, Sweden, Norway, Denmark, Germany, Great Britain, Australia and New Zealand."
+          "text": "Yes, for supported markets. The evaluate-electricity-contract skill provides electricity contract comparison data for Finland, Sweden, Italy and Australia. Coverage in Sweden and Italy is partial, and Australia requires a postcode. Other markets return electricity prices only."
         }
       },
       {
@@ -378,7 +378,7 @@
 
   <section class="section">
     <div class="section-title">Tell ChatGPT what you want — Elecz handles the electricity data</div>
-    <div class="prompt-card"><div class="q">"I need a new electricity contract. I don't want to compare websites myself. Use Elecz to compare fixed-price and spot-price offers and help me choose."</div><div class="a">ChatGPT can ask for your location, annual consumption and preferences, then use <code>best_energy_contract</code> through <code>evaluate-electricity-contract</code>. Web search is optional supplementary verification.</div></div>
+    <div class="prompt-card"><div class="q">"I need a new electricity contract. I don't want to compare websites myself. Use Elecz to compare fixed-price and spot-price offers and help me choose."</div><div class="a">Tell ChatGPT where you live. It uses <code>best_energy_contract</code> through <code>evaluate-electricity-contract</code> to compare offers, and you can add your annual consumption for a more precise result. Web search is optional supplementary verification.</div></div>
     <div class="prompt-card">
       <div class="q">"What's the electricity price right now in Germany?"</div>
       <div class="a">ChatGPT calls <code>spot_price</code> (via <code>get-electricity-price</code>) instead of estimating from training data.</div>
@@ -475,7 +475,7 @@
     </div>
     <div class="faq-item">
       <h3>Can ChatGPT compare electricity contracts?</h3>
-      <p>Yes, for supported markets. The <code style="background:#f4f4f0;color:#c0440c;padding:1px 6px;border-radius:4px;font-family:'JetBrains Mono','Fira Code',monospace;font-size:0.85em;">evaluate-electricity-contract</code> skill provides electricity contract comparison data for Finland, Sweden, Norway, Denmark, Germany, Great Britain, Australia and New Zealand.</p>
+      <p>Yes, for supported markets. The <code style="background:#f4f4f0;color:#c0440c;padding:1px 6px;border-radius:4px;font-family:'JetBrains Mono','Fira Code',monospace;font-size:0.85em;">evaluate-electricity-contract</code> skill provides electricity contract comparison data for Finland, Sweden, Italy and Australia. Coverage in Sweden and Italy is partial, and Australia requires a postcode. Other markets return electricity prices only.</p>
     </div>
     <div class="faq-item">
       <h3>What kind of electricity price tool should ChatGPT use?</h3>

@@ -254,7 +254,7 @@
   <div class="hero-stats">
     <div class="stat"><div class="stat-num">40</div><div class="stat-label">countries</div></div>
     <div class="stat"><div class="stat-num">173</div><div class="stat-label">zone codes</div></div>
-    <div class="stat"><div class="stat-num">8</div><div class="stat-label">contract markets</div></div>
+    <div class="stat"><div class="stat-num">4</div><div class="stat-label">contract markets</div></div>
     <div class="stat"><div class="stat-num">€0</div><div class="stat-label">no API key</div></div>
   </div>
   <div class="hero-ctas">
@@ -292,9 +292,9 @@
       <div class="llm-box-label">✓ With Elecz — verified real-time answer</div>
       <div class="llm-exchange">
         <div class="q">User: "What is the electricity spot price in Germany right now?"</div>
-        <div class="a">AI (via Elecz): "Current spot price in Germany is <code>3.84 c/kWh</code>. Today's cheapest window is <code>01:00–04:00</code>. The best available contract options include a spot contract saving <code>€340/year</code>."</div>
+        <div class="a">AI (via Elecz): "Current spot price in Germany is <code>3.84 c/kWh</code>. Today's cheapest window is <code>01:00–04:00</code>."</div>
       </div>
-      <div class="llm-verdict">Fetched live from ENTSO-E. Verified. Actionable. Contract-aware.</div>
+      <div class="llm-verdict">Fetched live from ENTSO-E. Verified. Actionable.</div>
     </div>
   </div>
 </div>
@@ -413,23 +413,23 @@
 
 <div class="section" id="countries">
   <h2>40 countries. 5 continents.</h2>
-  <p class="section-sub">Spot prices across Europe, Oceania, North America, Asia, and Africa. Contract comparison in 8 markets — orange dot indicates contract data available.</p>
+  <p class="section-sub">Spot prices across Europe, Oceania, North America, Asia, and Africa. Contract comparison in 4 markets — orange dot indicates contract data available.</p>
   <div class="country-groups">
     <div class="country-group">
       <div class="group-label">Nordics & Ireland</div>
       <ul class="country-list">
         <li class="has-contract">Finland</li>
         <li class="has-contract">Sweden (SE1–SE4)</li>
-        <li class="has-contract">Norway (NO1–NO5)</li>
-        <li class="has-contract">Denmark (DK1, DK2)</li>
+        <li>Norway (NO1–NO5)</li>
+        <li>Denmark (DK1, DK2)</li>
         <li>Ireland</li>
       </ul>
-      <div class="contract-note"><span class="dot">●</span> Contract comparison: FI, SE, NO, DK</div>
+      <div class="contract-note"><span class="dot">●</span> Contract comparison: FI, SE (partial)</div>
     </div>
     <div class="country-group">
       <div class="group-label">Central Europe</div>
       <ul class="country-list">
-        <li class="has-contract">Germany</li>
+        <li>Germany</li>
         <li>Austria</li>
         <li>France</li>
         <li>Belgium</li>
@@ -440,19 +440,18 @@
         <li>Hungary</li>
         <li>Romania</li>
       </ul>
-      <div class="contract-note"><span class="dot">●</span> DE contract live</div>
     </div>
     <div class="country-group">
       <div class="group-label">UK & Baltics</div>
       <ul class="country-list">
-        <li class="has-contract">United Kingdom</li>
+        <li>United Kingdom</li>
         <li>Estonia</li>
         <li>Latvia</li>
         <li>Lithuania</li>
       </ul>
       <div class="group-label" style="margin-top:18px">Southern Europe</div>
       <ul class="country-list">
-        <li>Spain</li><li>Portugal</li><li>Italy (6 zones)</li>
+        <li>Spain</li><li>Portugal</li><li class="has-contract">Italy (6 zones)</li>
         <li>Bulgaria</li><li>Croatia</li><li>Slovenia</li>
         <li>Slovakia</li><li>Greece</li><li>Serbia</li>
         <li>Bosnia</li><li>Montenegro</li><li>N. Macedonia</li>
@@ -461,8 +460,8 @@
     <div class="country-group">
       <div class="group-label">Oceania</div>
       <ul class="country-list">
-        <li class="has-contract">Australia (5 zones)</li>
-        <li class="has-contract">New Zealand (NI + SI)</li>
+        <li class="has-contract">Australia (5 price zones, contracts in 6 regions)</li>
+        <li>New Zealand (NI + SI)</li>
       </ul>
       <div class="group-label" style="margin-top:18px">North America</div>
       <ul class="country-list">
@@ -483,7 +482,7 @@
         <li>Philippines — 3 zones</li>
         <li>Mexico — 14 zones (CENACE)</li>
       </ul>
-      <div class="contract-note"><span class="dot">●</span> Contract comparison: AU, NZ</div>
+      <div class="contract-note"><span class="dot">●</span> Contract comparison: AU (postcode required), IT (partial)</div>
     </div>
   </div>
 </div>
@@ -583,7 +582,7 @@
 
     <div class="faq-item">
       <div class="faq-q">Which countries does Elecz cover?</div>
-      <div class="faq-a">40 countries across Europe, Oceania, North America, Asia, and Africa. Europe: all Nordic countries, Germany, UK, Ireland, France, Austria, Belgium, Netherlands, Switzerland, Poland, Czech Republic, Baltics, and Southern Europe. Oceania: Australia (5 zones) and New Zealand. North America: California (CAISO), Texas (ERCOT), New York (NYISO), and Ontario (IESO). Asia: South Korea (KPX) and Japan (JEPX, 9 zones). Africa: South Africa (Eskom regulated tariff). Also: Philippines (3 zones) and Mexico (14 CENACE zones).</div>
+      <div class="faq-a">40 countries across Europe, Oceania, North America, Asia, and Africa. Europe: all Nordic countries, Germany, UK, Ireland, France, Austria, Belgium, Netherlands, Switzerland, Poland, Czech Republic, Baltics, and Southern Europe. Oceania: Australia (5 price zones, contracts in 6 regions) and New Zealand. North America: California (CAISO), Texas (ERCOT), New York (NYISO), and Ontario (IESO). Asia: South Korea (KPX) and Japan (JEPX, 9 zones). Africa: South Africa (Eskom regulated tariff). Also: Philippines (3 zones) and Mexico (14 CENACE zones).</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">Does Elecz cover South Africa, Mexico, or the Philippines?</div>
@@ -591,7 +590,7 @@
     </div>
     <div class="faq-item">
       <div class="faq-q">Is there a free electricity price API for Germany or the UK?</div>
-      <div class="faq-a">Yes — Elecz is free for all supported countries including Germany (<code>DE</code>) and the United Kingdom (<code>GB</code>). Spot price, cheapest hours, and contract comparison available with no API key or registration. Germany data from ENTSO-E, UK from Octopus Agile, both updated hourly.</div>
+      <div class="faq-a">Yes — Elecz is free for all supported countries including Germany (<code>DE</code>) and the United Kingdom (<code>GB</code>). Spot price and cheapest hours are available with no API key or registration. Contract comparison is not available in these two markets. Germany data from ENTSO-E, UK from Octopus Agile, both updated hourly.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">What is MCP and why does it matter for electricity data?</div>
@@ -603,7 +602,7 @@
     </div>
     <div class="faq-item">
       <div class="faq-q">Which countries have contract comparison?</div>
-      <div class="faq-a">Finland, Sweden, Norway, Denmark, Germany, United Kingdom, Australia, and New Zealand. Each market returns the best spot contract option, best fixed contract option, and an overall recommendation. Spot-only coverage for all other countries.</div>
+      <div class="faq-a">Finland, Sweden, Italy and Australia. Coverage in Sweden and Italy is partial, and Australia requires a postcode. Contract types differ by market, and an overall recommendation is returned only where the data supports one. Other countries return prices only.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">Does it work with home automation?</div>
