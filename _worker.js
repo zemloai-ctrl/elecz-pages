@@ -1176,7 +1176,7 @@ function dataAreaHtml(data,area,now,contracts=null) {
   let html=`<h1>${title}</h1><p>${escapeHtml(answer)}</p><p>${area} är ${SWEDISH_AREA_NAMES[area]}.</p>${updatedSwedishHtml(updated)}<section class="summary" aria-label="Aktuellt spotpris och senaste kontroll">`;
   if(!active)html+=`<p class="notice"><strong>${data.status==="stale"?"Prisuppgifterna är inaktuella":"Prisuppgifter saknas"}.</strong> Aktuella priser och kommande perioder visas inte.</p>`;
   else html+=`<h2>Vad kostar elen i ${area} just nu?</h2>${current?`<p><strong>${dataPrice(current)}</strong></p><p>${dataPeriod(current)} · ${escapeHtml(current.resolution_minutes)} min</p>`:'<p>Pris saknas för den aktuella perioden.</p>'}`;
-  html+=`<p>Senaste kontroll: ${swedishTime(data.last_successful_check_at)}<br>Källa: ${escapeHtml(data.source??"Ej tillgänglig")}. Beräkningar: Elecz</p></section>`;
+  html+=`<p>Senaste kontroll: ${swedishTime(data.last_successful_check_at)}<br>Källa: ${escapeHtml(data.source??"Ej tillgänglig")}. Beräkningar: Elecz</p><p>Alla tider anges i svensk lokal tid (CET/CEST).</p></section>`;
   html+=`<p><a class="order" href="/data/se/${area.toLowerCase()}/contracts/">Jämför elavtal i ${area}</a></p>`;
   html+=`<section><h2>När är elen billigast under flera timmar i följd?</h2>${windows.length?'<ul>'+windows.map(([h,p])=>`<li><strong>${escapeHtml(h)} tim</strong> — ${dataPrice(p,true)}<br>${dataPeriod(p)}</li>`).join('')+'</ul>':'<p>Inga kommande sammanhängande perioder tillgängliga.</p>'}</section>`;
   const shown=future.slice(0,DATA_CHEAPEST_SHOWN);
@@ -1371,6 +1371,11 @@ async function contractRoute(request,url,zone,render,ctx){
 
 async function dataRoute(request,url,render,ctx) {
   if(!["GET","HEAD"].includes(request.method))return new Response("Method not allowed",{status:405,headers:{Allow:"GET, HEAD"}});
+  // Canonicalize only real Swedish HTML pages; keep JSON and unknown paths unchanged.
+  if(/^\/data\/se\/se[1-4](?:\/contracts)?$/.test(url.pathname)){
+    const target=new URL(url);target.pathname+="/";
+    return Response.redirect(target.toString(),301);
+  }
   const contracts=/^\/data\/se\/(se[1-4])\/contracts(?:\/|\.json)$/.exec(url.pathname);
   if(contracts)return contractRoute(request,url,contracts[1].toUpperCase(),render,ctx);
   const match=/^\/data\/([a-z]{2})\/([a-z0-9-]+)(?:\/|\.json)$/.exec(url.pathname);
