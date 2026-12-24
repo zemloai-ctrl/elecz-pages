@@ -185,6 +185,9 @@ test('contract HTML combines current spot with the 6000 kWh offer without extend
 const consumerTemplate=fs.readFileSync(path.join(__dirname,'../sv/elavtal/index.html'),'utf8');
 const consumerCities={SE1:'Luleå',SE2:'Sundsvall',SE3:'Stockholm',SE4:'Malmö'};
 const legalLinks=['/sv/integritet/','/sv/villkor/','/sv/jamforelseprinciper/','/sv/kontakt/'];
+function cheapestPerSupplier(offers){
+  return offers.filter((o,i)=>offers.findIndex(x=>x.provider===o.provider)===i).slice(0,3);
+}
 function sectionFor(html,zone){
   return html.split('<section class="area" id="'+zone.toLowerCase()+'">')[1].split('</section>')[0];
 }
@@ -211,8 +214,8 @@ for(const pathname of ['/sv/elavtal','/sv/elavtal/'])test(pathname+' renders all
     assert(section.includes('href="/data/se/'+zone.toLowerCase()+'/contracts/"'));
     assert(section.includes('<time datetime="'+checkedAt+'"'));
     assert(html.includes('href="#'+zone.toLowerCase()+'"'));
-    const expected=[12,36].map(months=>data.top_fixed_offers.filter(o=>o.contract_duration_months===months).slice(0,3))
-      .concat([data.monthly_offers.slice(0,3)]);
+    const expected=[12,36].map(months=>data.top_fixed_offers.filter(o=>o.contract_duration_months===months))
+      .concat([data.monthly_offers]).map(cheapestPerSupplier);
     const groups=section.split('<h3>').slice(1);
     assert.deepEqual(groups.map(g=>g.split('</h3>')[0]),['Fast pris 1 år','Fast pris 3 år','Månadspris']);
     groups.forEach((group,i)=>{
@@ -271,7 +274,41 @@ test('consumer page links every offer, states that links are unpaid and handles 
   }
   assert(sectionFor(html,'SE1').includes('Inget aktuellt erbjudande.'));
   assert(!html.includes('sponsored'));
-  assert(html.includes('Elecz får i dag ingen provision')&&html.includes('Så tecknar du ett elavtal'));
+  assert(html.includes('Elecz får i dag ingen provision')&&html.includes('Byta elavtal – så gör du'));
+});
+test('each supplier shows once in price order while the area page keeps every offer',async t=>{
+  const m=install(t,{asset:consumerTemplate,change:d=>{
+    const twelve=d.top_fixed_offers.filter(o=>o.contract_duration_months===12);
+    twelve.forEach((o,i)=>{o.provider=i<2?'Samma Elbolag AB':'Annat Elbolag AB';o.product_name='Ettår '+(i+1);});
+    d.best_fixed=structuredClone(d.top_fixed_offers[0]);
+  }});
+  const html=await(await m.request('/sv/elavtal/')).text();
+  const group=sectionFor(html,'SE3').split('<h3>')[1];
+  assert.equal((group.match(/<li>/g)||[]).length,2);
+  assert(group.indexOf('Ettår 1')>=0&&group.indexOf('Ettår 1')<group.indexOf('Ettår 3')&&!group.includes('Ettår 2'));
+  assert.equal(m.calls.length,4);
+  const area=await(await m.request('/data/se/se3/contracts/')).text();
+  for(const name of ['Ettår 1','Ettår 2','Ettår 3'])assert(area.includes(name));
+  for(const level of [2000,6000,20000]){
+    assert(html.includes('href="/data/se/se3/contracts/#kwh-'+level+'"')&&area.includes('id="kwh-'+level+'"'));
+  }
+});
+test('consumer page answers first with a dated summary and matching structured data',async t=>{
+  const checkedAt='2026-12-08T09:30:00Z';
+  const m=install(t,{asset:consumerTemplate,change:d=>{d.last_successful_check_at=checkedAt;},reply:(_,d)=>
+    d.zone==='SE2'?new Response(null,{status:503}):Response.json(d,{headers:{'Cache-Control':'public, max-age=120'}})});
+  const html=await(await m.request('/sv/elavtal/')).text();
+  const title='Jämför elavtal – Billigaste elavtalen december 2026 | Elecz';
+  assert(html.includes('<title>'+title+'</title>')&&html.includes('og:title" content="'+title+'"'));
+  const summary=html.split('id="billigast"')[1].split('</section>')[0];
+  assert(html.indexOf('id="billigast"')<html.indexOf('id="se1"'));
+  assert(summary.includes('8 december 2026'));
+  assert(!summary.includes('SE2')&&summary.includes(fixture('SE3',6000).top_fixed_offers[0].provider));
+  const schemas=[...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map(x=>JSON.parse(x[1]));
+  assert.equal(schemas.find(x=>x['@type']==='WebPage').dateModified,'2026-12-08T09:30:00.000Z');
+  const faq=schemas.find(x=>x['@graph'])['@graph'].find(x=>x['@type']==='FAQPage').mainEntity;
+  const visible=[...html.matchAll(/<details><summary>(.*?)<\/summary><p>(.*?)<\/p>/gs)].map(x=>[x[1],x[2].replace(/<[^>]+>/g,'')]);
+  assert.deepEqual(faq.map(x=>[x.name,x.acceptedAnswer.text]),visible);
 });
 test('an offer with a commercial disclosure is marked as sponsored',async t=>{
   const m=install(t,{asset:consumerTemplate,change:d=>{

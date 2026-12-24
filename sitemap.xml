@@ -123,7 +123,7 @@
   </url>
   <url>
     <loc>https://elecz.com/sv/</loc>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -184,6 +184,7 @@
 <url><loc>https://elecz.com/data/us/</loc></url>
   <url>
     <loc>https://elecz.com/sv/elavtal/</loc>
+    <lastmod>2026-12-24</lastmod>
   </url>
   <url>
     <loc>https://elecz.com/sv/villkor/</loc>
@@ -195,7 +196,7 @@
   </url>
   <url>
     <loc>https://elecz.com/sv/jamforelseprinciper/</loc>
-    <lastmod>2026-12-21</lastmod>
+    <lastmod>2026-12-24</lastmod>
   </url>
   <url>
     <loc>https://elecz.com/sv/kontakt/</loc>

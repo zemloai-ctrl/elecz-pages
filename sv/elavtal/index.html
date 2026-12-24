@@ -3,9 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Jämför elavtal i Sverige – SE1–SE4 | Elecz</title>
-  <meta name="description" content="Jämför fasta elavtal på ett och tre år och avtal med månadspris i Sveriges fyra elområden, vid 6 000 kWh per år. Källa: Elpriskollen.">
+  <title>Jämför elavtal – Billigaste elavtalen | Elecz</title>
+  <meta name="description" content="Jämför elavtal och se de billigaste elavtalen i SE1, SE2, SE3 och SE4. Fast pris på 1 och 3 år samt månadspris, med priser från Elpriskollen.">
   <link rel="canonical" href="https://elecz.com/sv/elavtal/">
+  <meta property="og:title" content="Jämför elavtal – Billigaste elavtalen | Elecz">
+  <meta property="og:description" content="Jämför elavtal och se de billigaste elavtalen i SE1, SE2, SE3 och SE4. Fast pris på 1 och 3 år samt månadspris, med priser från Elpriskollen.">
+  <meta property="og:url" content="https://elecz.com/sv/elavtal/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Elecz">
+  <meta property="og:locale" content="sv_SE">
+  <meta property="og:image" content="https://elecz.com/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <style>
     * { box-sizing: border-box; }
@@ -27,6 +35,10 @@
     .jump a { display: block; padding: .5rem .85rem; border: 1px solid #d6d6cc; border-radius: .35rem; background: #fff; font-weight: 650; }
     .area, .information { padding-block: 1.6rem; border-bottom: 1px solid #e0e0d8; }
     .checked { color: #555550; font-size: .92rem; }
+    .levels { display: flex; align-items: baseline; flex-wrap: wrap; gap: .3rem 1rem; margin-block: .6rem; font-size: .95rem; }
+    .levels a { padding-block: .3rem; font-weight: 650; }
+    .cheapest { width: 100%; border-collapse: collapse; background: #fff; }
+    .cheapest th, .cheapest td { padding: .6rem .75rem; border: 1px solid #e0e0d8; text-align: left; vertical-align: top; }
     .groups { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0 .9rem; }
     .groups h3 { font-size: 1.1rem; margin-block: .8rem .3rem; }
     .offers { display: grid; gap: .65rem; list-style: none; margin: 0; padding: 0; }
@@ -38,15 +50,24 @@
     .notice { border-left: 4px solid #bc7817; }
     details { margin-top: .75rem; }
     summary { cursor: pointer; font-weight: 650; }
-    @media (max-width: 44rem) { .groups { grid-template-columns: minmax(0,1fr); } }
+    @media (max-width: 44rem) { .groups { grid-template-columns: minmax(0,1fr); }
+      .cheapest thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      .cheapest tr, .cheapest th, .cheapest td { display: block; border: 0; }
+      .cheapest tr { padding: .6rem .85rem; border: 1px solid #e0e0d8; }
+      .cheapest tbody th, .cheapest td { padding: .15rem 0; }
+      .cheapest td br { display: none; }
+      .cheapest td::before { content: attr(data-label) ": "; color: #555550; }
+      .cheapest td strong { white-space: nowrap; }
+      .cheapest td strong::before { content: " · "; font-weight: 400; } }
   </style>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Elecz Sverige", "item": "https://elecz.com/sv/"}, {"@type": "ListItem", "position": 2, "name": "Jämför elavtal", "item": "https://elecz.com/sv/elavtal/"}]}, {"@type": "FAQPage", "inLanguage": "sv", "mainEntity": [{"@type": "Question", "name": "Vilket är det bästa elavtalet?", "acceptedAnswer": {"@type": "Answer", "text": "Det bästa elavtalet beror på ditt elområde, din årsförbrukning och hur viktigt det är för dig att veta priset i förväg. Fast pris ger ett förutsägbart elpris under bindningstiden. Med månadspris följer kostnaden marknaden. Jämför årskostnaden och kontrollera bindningstid och uppsägningstid innan du väljer."}}, {"@type": "Question", "name": "Vad ska jag kontrollera innan jag byter elavtal?", "acceptedAnswer": {"@type": "Answer", "text": "Kontrollera om ditt nuvarande avtal har bindningstid eller uppsägningstid kvar. Att bryta ett bundet avtal i förtid kan kosta. Du byter bara elhandelsavtal. Elnätsföretaget är detsamma."}}, {"@type": "Question", "name": "Hur hittar jag mitt elområde?", "acceptedAnswer": {"@type": "Answer", "text": "Sök på din adress på Nätområden.se. Där kan du kontrollera vilket elområde din bostad ligger i."}}, {"@type": "Question", "name": "Vad är skillnaden mellan fast pris och månadspris?", "acceptedAnswer": {"@type": "Answer", "text": "Ett fastprisavtal har ett avtalat elhandelspris under bindningstiden. Med månadspris kan elhandelspriset variera från månad till månad."}}, {"@type": "Question", "name": "Ingår nätavgiften i priset?", "acceptedAnswer": {"@type": "Answer", "text": "Nätavgift ingår inte. Den betalas separat till elnätsföretaget."}}]}]}</script>
 </head>
 <body>
   <header><div class="frame"><a href="/sv/">Elecz Sverige</a></div></header>
   <main>
     <section class="hero">
       <h1>Jämför elavtal i Sverige</h1>
-      <p class="lead">Se de tre billigaste fasta elavtalen på ett och tre år och de tre billigaste avtalen med månadspris just nu i ditt elområde vid en årsförbrukning på 6&nbsp;000 kWh.</p>
+      <p class="lead">Vill du byta elavtal? Här ser du de billigaste fasta elavtalen på ett och tre år och de billigaste avtalen med månadspris i ditt elområde, från upp till tre elbolag per avtalstyp.</p>
       <p>Källa: <a href="https://elpriskollen.se/">Elpriskollen (Energimarknadsinspektionen)</a>. Nätavgift ingår inte. Jämförelsen täcker inte alla erbjudanden.</p>
       <nav class="jump" aria-label="Välj elområde">
         <a href="#se1">SE1 Luleå</a>
@@ -55,9 +76,10 @@
         <a href="#se4">SE4 Malmö</a>
       </nav>
     </section>
+    <!-- SWEDISH_CONTRACT_SUMMARY -->
     <!-- SWEDISH_CONTRACT_OFFERS -->
     <section class="information">
-      <h2>Så tecknar du ett elavtal</h2>
+      <h2>Byta elavtal – så gör du</h2>
       <ol class="steps">
         <li><strong>Välj avtal.</strong> Utgå från ditt elområde och din årsförbrukning. Förbrukningen står på din elräkning.</li>
         <li><strong>Kontrollera ditt nuvarande avtal.</strong> Se om du har bindningstid eller uppsägningstid kvar. Att bryta ett bundet avtal i förtid kan kosta.</li>
@@ -69,7 +91,7 @@
     </section>
     <section class="information">
       <h2>Så fungerar jämförelsen</h2>
-      <p>För varje elområde visas upp till tre av de billigaste tillgängliga avtalen i varje kategori i jämförelsen. Kostnaderna är uppskattningar för samma exempelförbrukning. Kostnaden för avtal med månadspris bygger på aktuellt jämförpris och är ingen prognos för årets elkostnad. På områdessidorna kan du även jämföra vid 2&nbsp;000 och 20&nbsp;000 kWh per år. Kontrollera pris och villkor hos leverantören innan du tecknar avtal.</p>
+      <p>För varje elområde visas upp till tre elbolag per avtalstyp, sorterade efter pris. Varje elbolag visas en gång, med sitt billigaste avtal. Alla avtal i jämförelsen finns på områdessidorna. Kostnaderna är uppskattningar för samma exempelförbrukning, 6&nbsp;000 kWh per år. Kostnaden för avtal med månadspris bygger på aktuellt jämförpris och är ingen prognos för årets elkostnad. På områdessidorna kan du även jämföra vid 2&nbsp;000 och 20&nbsp;000 kWh per år. Kontrollera pris och villkor hos leverantören innan du tecknar avtal.</p>
     </section>
     <section class="information">
       <h2>Så finansieras Elecz</h2>
@@ -77,6 +99,8 @@
     </section>
     <section class="information">
       <h2>Vanliga frågor om elavtal</h2>
+      <details><summary>Vilket är det bästa elavtalet?</summary><p>Det bästa elavtalet beror på ditt elområde, din årsförbrukning och hur viktigt det är för dig att veta priset i förväg. Fast pris ger ett förutsägbart elpris under bindningstiden. Med månadspris följer kostnaden marknaden. Jämför årskostnaden och kontrollera bindningstid och uppsägningstid innan du väljer.</p></details>
+      <details><summary>Vad ska jag kontrollera innan jag byter elavtal?</summary><p>Kontrollera om ditt nuvarande avtal har bindningstid eller uppsägningstid kvar. Att bryta ett bundet avtal i förtid kan kosta. Du byter bara elhandelsavtal. Elnätsföretaget är detsamma.</p></details>
       <details><summary>Hur hittar jag mitt elområde?</summary><p>Sök på din adress på <a href="https://www.natomraden.se/">Nätområden.se</a>. Där kan du kontrollera vilket elområde din bostad ligger i.</p></details>
       <details><summary>Vad är skillnaden mellan fast pris och månadspris?</summary><p>Ett fastprisavtal har ett avtalat elhandelspris under bindningstiden. Med månadspris kan elhandelspriset variera från månad till månad.</p></details>
       <details><summary>Ingår nätavgiften i priset?</summary><p>Nätavgift ingår inte. Den betalas separat till elnätsföretaget.</p></details>

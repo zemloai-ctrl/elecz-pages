@@ -147,7 +147,7 @@ Current AEMO wholesale spot prices, verified free electricity hours and sampled 
 
 Source: Elpriskollen (Energimarknadsinspektionen). Covers SE1–SE4 and example consumption profiles of 2 000, 6 000 and 20 000 kWh/year.
 
-- [Jämför elavtal i Sverige](https://elecz.com/sv/elavtal/): lowest-cost fixed 1-year, fixed 3-year and monthly-price offers in SE1–SE4 at 6 000 kWh/year.
+- [Jämför elavtal i Sverige](https://elecz.com/sv/elavtal/): cheapest fixed 1-year, fixed 3-year and monthly-price offers from up to three suppliers per type in SE1–SE4 at 6 000 kWh/year.
 - [Elecz Sverige](https://elecz.com/sv/): Swedish home page for households, with the electricity price API and MCP section for developers.
 - [SE1 elavtal](https://elecz.com/data/se/se1/contracts/) · [JSON](https://elecz.com/data/se/se1/contracts.json).
 - [SE2 elavtal](https://elecz.com/data/se/se2/contracts/) · [JSON](https://elecz.com/data/se/se2/contracts.json).

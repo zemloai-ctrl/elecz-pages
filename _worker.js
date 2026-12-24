@@ -1002,9 +1002,54 @@ function dataCatalog(markets=DATA_MARKETS){return {"@context":"https://schema.or
 const SWEDISH_CONSUMER_PROFILE_KWH = 6000;
 const SWEDISH_CONSUMER_PATH = "/sv/elavtal/";
 const SWEDISH_CONSUMER_SLOT = "<!-- SWEDISH_CONTRACT_OFFERS -->";
+const SWEDISH_CONSUMER_SUMMARY_SLOT = "<!-- SWEDISH_CONTRACT_SUMMARY -->";
+const SWEDISH_CONSUMER_TITLE = "Billigaste elavtalen | Elecz";
+const SWEDISH_MONTH = new Intl.DateTimeFormat("sv-SE",{month:"long",year:"numeric",timeZone:"Europe/Stockholm"});
+const SWEDISH_LONG_DATE = new Intl.DateTimeFormat("sv-SE",{day:"numeric",month:"long",year:"numeric",timeZone:"Europe/Stockholm"});
 const SWEDISH_COMPARISON_FOOTER =
   '<a href="/sv/elavtal/">Jämför elavtal</a><a href="/sv/integritet/">Integritetspolicy</a>' +
   '<a href="/sv/villkor/">Användarvillkor</a><a href="/sv/jamforelseprinciper/">Så jämför vi</a><a href="/sv/kontakt/">Kontakt</a>';
+
+// Keep Core's price order and show each supplier once, by its cheapest offer.
+// Every original offer stays on the area pages.
+function swedishConsumerGroups({comparison, order_links}) {
+  const pick = (key, matches) => {
+    const seen = new Set();
+    return comparison[key].map((offer, index) => [offer, order_links[key][index]]).filter(([offer]) => {
+      const provider = offer.provider.trim().toLowerCase();
+      if (!matches(offer) || seen.has(provider)) return false;
+      seen.add(provider);
+      return true;
+    }).slice(0, 3);
+  };
+  return [
+    ["Fast pris 1 år", pick("top_fixed_offers", offer => offer.contract_duration_months === 12), ""],
+    ["Fast pris 3 år", pick("top_fixed_offers", offer => offer.contract_duration_months === 36), ""],
+    ["Månadspris", pick("monthly_offers", () => true),
+      '<p class="checked">Beräknat på aktuellt jämförpris – ingen prognos för årets elkostnad.</p>'],
+  ];
+}
+
+function swedishConsumerSummary(zones, profiles, now) {
+  const rows = zones.map((zone, index) => [zone, profiles[index]]).filter(([, profile]) => profile.status === "ok");
+  const checks = rows.map(([, profile]) => Date.parse(profile.last_successful_check_at)).filter(Number.isFinite);
+  // The oldest check is the one the whole table can truthfully claim.
+  const checked = rows.length && checks.length === rows.length ? new Date(Math.min(...checks)) : null;
+  const page = {"@context": "https://schema.org", "@type": "WebPage", "@id": "https://elecz.com/sv/elavtal/#webpage",
+    url: "https://elecz.com/sv/elavtal/", name: `Jämför elavtal – Billigaste elavtalen ${SWEDISH_MONTH.format(now)}`, inLanguage: "sv",
+    ...(checked ? {dateModified: checked.toISOString()} : {}),
+    publisher: {"@type": "Organization", name: "Elecz", url: "https://elecz.com/"},
+    isBasedOn: "https://elpriskollen.se/", significantLink: zones.map(zone => `https://elecz.com/data/se/${zone.toLowerCase()}/contracts/`)};
+  const schema = `<script type="application/ld+json">${JSON.stringify(page).replace(/</g, "\\u003c")}</script>`;
+  if (!rows.length) return schema;
+  const labels = ["Fast pris 1 år", "Fast pris 3 år", "Månadspris"];
+  const cell = ([label, offers]) => `<td data-label="${label}">${offers.length
+    ? `${escapeHtml(offers[0][0].provider)}<br><strong>${monthlyContractCost(offers[0][0])}</strong>` : "–"}</td>`;
+  return `<section class="information" id="billigast"><h2>Billigaste elavtalen i vår jämförelse</h2>
+    <p>${checked ? `Priser kontrollerade <time datetime="${checked.toISOString()}">${SWEDISH_LONG_DATE.format(checked)}</time>. ` : ""}Uppskattad kostnad vid 6&nbsp;000 kWh per år, utan nätavgift. Månadspris bygger på aktuellt jämförpris och är ingen prognos.</p>
+    <table class="cheapest"><thead><tr><th scope="col">Elområde</th>${labels.map(label => `<th scope="col">${label}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(([zone, profile]) => `<tr><th scope="row"><a href="#${zone.toLowerCase()}">${zone} ${SWEDISH_CITIES[zone][0]}</a></th>${swedishConsumerGroups(profile).map(cell).join("")}</tr>`).join("")}</tbody></table></section>${schema}`;
+}
 
 function swedishConsumerArea(zone, profile) {
   const id = zone.toLowerCase();
@@ -1012,17 +1057,7 @@ function swedishConsumerArea(zone, profile) {
   const check = `<p class="checked">Senaste kontroll hos källan: ${swedishTime(profile.last_successful_check_at)}</p>`;
   let offers;
   if (profile.status === "ok") {
-    const { top_fixed_offers, monthly_offers } = profile.comparison;
-    const { top_fixed_offers: fixedLinks, monthly_offers: monthlyLinks } = profile.order_links;
-    // Core already ranks every category; show its first three without another request.
-    const pick = (list, links, matches) => list.map((offer, index) => [offer, links[index]])
-      .filter(([offer]) => matches(offer)).slice(0, 3);
-    const groups = [
-      ["Fast pris 1 år", pick(top_fixed_offers, fixedLinks, offer => offer.contract_duration_months === 12), ""],
-      ["Fast pris 3 år", pick(top_fixed_offers, fixedLinks, offer => offer.contract_duration_months === 36), ""],
-      ["Månadspris", pick(monthly_offers, monthlyLinks, () => true),
-        '<p class="checked">Beräknat på aktuellt jämförpris – ingen prognos för årets elkostnad.</p>'],
-    ];
+    const groups = swedishConsumerGroups(profile);
     offers = `<div class="groups">${groups.map(([label, rows, note]) => `<div><h3>${label}</h3>${rows.length
       ? `<ol class="offers">${rows.map(([offer, link]) => `<li>${contractOfferHtml(offer, link)}</li>`).join("")}</ol>${note}`
       : "<p>Inget aktuellt erbjudande.</p>"}</div>`).join("")}</div>`;
@@ -1030,8 +1065,11 @@ function swedishConsumerArea(zone, profile) {
     const message = profile.status === "stale" ? "Uppgifterna är inaktuella." : "Jämförelsen är inte tillgänglig just nu.";
     offers = `<p class="notice">${message} Inga aktuella erbjudanden visas.</p>`;
   }
-  return `<section class="area" id="${id}"><h2>${zone} · ${city}</h2>${check}${offers}
-    <p><a href="/data/se/${id}/contracts/">Se hela jämförelsen för ${zone} (2 000, 6 000 och 20 000 kWh/år)</a></p></section>`;
+  const levels = CONTRACT_PROFILES.map(level =>
+    `<a href="/data/se/${id}/contracts/#kwh-${level}">${level.toLocaleString("sv-SE")} kWh/år</a>`).join("");
+  return `<section class="area" id="${id}"><h2>${zone} · ${city}</h2>${check}
+    <nav class="levels" aria-label="Jämför elavtal i ${zone} efter årsförbrukning"><span>Din årsförbrukning:</span>${levels}</nav>${offers}
+    <p><a href="/data/se/${id}/contracts/">Se alla avtal i jämförelsen för ${zone}</a></p></section>`;
 }
 
 async function swedishConsumerContracts(request, url, env, render, ctx) {
@@ -1047,8 +1085,10 @@ async function swedishConsumerContracts(request, url, env, render, ctx) {
   const now = Date.now();
   const profiles = entries.map(entry => contractPublic(entry, now));
   const content = zones.map((zone, index) => swedishConsumerArea(zone, profiles[index])).join("");
+  const html = template.replaceAll(SWEDISH_CONSUMER_TITLE, `Billigaste elavtalen ${SWEDISH_MONTH.format(now)} | Elecz`)
+    .replace(SWEDISH_CONSUMER_SUMMARY_SLOT, () => swedishConsumerSummary(zones, profiles, now));
   const deadline = profiles.every(profile => profile.status === "ok") ? Math.min(...entries.map(entry => entry.deadline)) : 0;
-  return new Response(template.replace(SWEDISH_CONSUMER_SLOT, () => content), {headers: seriesHeaders(deadline, false)});
+  return new Response(html.replace(SWEDISH_CONSUMER_SLOT, () => content), {headers: seriesHeaders(deadline, false)});
 }
 
 function dataShell(title,description,canonical,content,structured,footer="Spot prices exclude VAT, network charges and supplier margin. Source: ENTSO-E; calculations: Elecz.",lang="en",faq=null,swedishComparison=false) {
@@ -1204,7 +1244,7 @@ function contractHtml(payload,spot,now){
   // Core's first offer of each type is already its best. Read that position;
   // never sort, rank, filter the published comparison or calculate a price.
   for(const p of payload.profiles){
-    html+=`<section class="summary"><h2>Vilket elavtal är billigast vid ${p.source_consumption_kwh.toLocaleString('sv-SE')} kWh/år i ${zone}?</h2>`;
+    html+=`<section class="summary" id="kwh-${p.source_consumption_kwh}"><h2>Vilket elavtal är billigast vid ${p.source_consumption_kwh.toLocaleString('sv-SE')} kWh/år i ${zone}?</h2>`;
     const dates=[];
     if(p.last_successful_check_at)dates.push(`Senaste kontroll av källan: ${swedishTime(p.last_successful_check_at)}`);
     if(p.source_date)dates.push(`Prisdatum: ${swedishTime(p.source_date)}`);
