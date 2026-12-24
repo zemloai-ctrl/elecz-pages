@@ -27,15 +27,18 @@
     .jump a { display: block; padding: .5rem .85rem; border: 1px solid #d6d6cc; border-radius: .35rem; background: #fff; font-weight: 650; }
     .area, .information { padding-block: 1.6rem; border-bottom: 1px solid #e0e0d8; }
     .checked { color: #555550; font-size: .92rem; }
-    .offers { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .65rem; list-style: none; padding: 0; }
+    .groups { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0 .9rem; }
+    .groups h3 { font-size: 1.1rem; margin-block: .8rem .3rem; }
+    .offers { display: grid; gap: .65rem; list-style: none; margin: 0; padding: 0; }
     .offers li, .notice { padding: .85rem 1rem; border: 1px solid #e0e0d8; border-radius: .45rem; background: #fff; overflow-wrap: anywhere; }
     .offers small { display: block; }
+    .steps li { margin-block: .5rem; max-width: 46rem; }
     .order{display:inline-block;margin:.5rem 0;padding:.55rem 1rem;border-radius:.4rem;background:#145a3b;color:#fff;font-weight:600;text-decoration:none}
     .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
     .notice { border-left: 4px solid #bc7817; }
     details { margin-top: .75rem; }
     summary { cursor: pointer; font-weight: 650; }
-    @media (max-width: 44rem) { .offers { grid-template-columns: minmax(0,1fr); } }
+    @media (max-width: 44rem) { .groups { grid-template-columns: minmax(0,1fr); } }
   </style>
 </head>
 <body>
@@ -43,7 +46,7 @@
   <main>
     <section class="hero">
       <h1>Jämför elavtal i Sverige</h1>
-      <p class="lead">Se vilka fasta elavtal på ett och tre år och avtal med månadspris som är billigast just nu i ditt elområde vid en årsförbrukning på 6&nbsp;000 kWh.</p>
+      <p class="lead">Se de tre billigaste fasta elavtalen på ett och tre år och de tre billigaste avtalen med månadspris just nu i ditt elområde vid en årsförbrukning på 6&nbsp;000 kWh.</p>
       <p>Källa: <a href="https://elpriskollen.se/">Elpriskollen (Energimarknadsinspektionen)</a>. Nätavgift ingår inte. Jämförelsen täcker inte alla erbjudanden.</p>
       <nav class="jump" aria-label="Välj elområde">
         <a href="#se1">SE1 Luleå</a>
@@ -54,12 +57,23 @@
     </section>
     <!-- SWEDISH_CONTRACT_OFFERS -->
     <section class="information">
+      <h2>Så tecknar du ett elavtal</h2>
+      <ol class="steps">
+        <li><strong>Välj avtal.</strong> Utgå från ditt elområde och din årsförbrukning. Förbrukningen står på din elräkning.</li>
+        <li><strong>Kontrollera ditt nuvarande avtal.</strong> Se om du har bindningstid eller uppsägningstid kvar. Att bryta ett bundet avtal i förtid kan kosta.</li>
+        <li><strong>Gå vidare till elbolaget.</strong> Knappen ”Till elbolaget” öppnar elbolagets egen webbplats. Leta upp avtalet där och kontrollera pris, villkor och att det gäller i ditt elområde.</li>
+        <li><strong>Teckna avtalet hos elbolaget.</strong> Ha gärna BankID, adress och anläggnings-id till hands. Samma person bör stå på elavtalet som på elnätsavtalet.</li>
+        <li><strong>Fråga vem som säger upp ditt gamla avtal.</strong> Vissa elbolag gör det åt dig, hos andra gör du det själv.</li>
+      </ol>
+      <p>Avtalet ingås med elbolaget, inte med Elecz. När du som konsument tecknar avtal på distans har du normalt 14 dagars ångerrätt.</p>
+    </section>
+    <section class="information">
       <h2>Så fungerar jämförelsen</h2>
-      <p>För varje elområde visas det billigaste tillgängliga avtalet i varje kategori i jämförelsen. Kostnaderna är uppskattningar för samma exempelförbrukning. Kostnaden för avtal med månadspris bygger på aktuellt jämförpris och är ingen prognos för årets elkostnad. På områdessidorna kan du även jämföra vid 2&nbsp;000 och 20&nbsp;000 kWh per år. Kontrollera pris och villkor hos leverantören innan du tecknar avtal.</p>
+      <p>För varje elområde visas upp till tre av de billigaste tillgängliga avtalen i varje kategori i jämförelsen. Kostnaderna är uppskattningar för samma exempelförbrukning. Kostnaden för avtal med månadspris bygger på aktuellt jämförpris och är ingen prognos för årets elkostnad. På områdessidorna kan du även jämföra vid 2&nbsp;000 och 20&nbsp;000 kWh per år. Kontrollera pris och villkor hos leverantören innan du tecknar avtal.</p>
     </section>
     <section class="information">
       <h2>Så finansieras Elecz</h2>
-      <p>Jämförelsen är gratis. Elecz kan få provision när ett avtal tecknas via en märkt reklamlänk. Provision påverkar inte rangordningen.</p>
+      <p>Jämförelsen är gratis. Länkarna till elbolagen på den här sidan är vanliga länkar, och Elecz får i dag ingen provision för dem. Om vi senare använder reklamlänkar märks de tydligt vid erbjudandet. Provision påverkar inte rangordningen.</p>
     </section>
     <section class="information">
       <h2>Vanliga frågor om elavtal</h2>

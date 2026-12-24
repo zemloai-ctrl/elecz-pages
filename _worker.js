@@ -1014,14 +1014,18 @@ function swedishConsumerArea(zone, profile) {
   if (profile.status === "ok") {
     const { top_fixed_offers, monthly_offers } = profile.comparison;
     const { top_fixed_offers: fixedLinks, monthly_offers: monthlyLinks } = profile.order_links;
-    const best = duration => {
-      const index = top_fixed_offers.findIndex(offer => offer.contract_duration_months === duration);
-      return [top_fixed_offers[index], fixedLinks[index]];
-    };
-    offers = `<ul class="offers">${[best(12), best(36), [monthly_offers[0], monthlyLinks[0]]]
-      .map(([offer, link], index) => `<li>${offer ? contractOfferHtml(offer, link) + (offer.contract_type === "monthly"
-        ? "<small>Beräknat på aktuellt jämförpris – ingen prognos för årets elkostnad.</small>" : "") :
-        ["Fast pris 1 år", "Fast pris 3 år", "Månadspris"][index] + " · Inget aktuellt erbjudande"}</li>`).join("")}</ul>`;
+    // Core already ranks every category; show its first three without another request.
+    const pick = (list, links, matches) => list.map((offer, index) => [offer, links[index]])
+      .filter(([offer]) => matches(offer)).slice(0, 3);
+    const groups = [
+      ["Fast pris 1 år", pick(top_fixed_offers, fixedLinks, offer => offer.contract_duration_months === 12), ""],
+      ["Fast pris 3 år", pick(top_fixed_offers, fixedLinks, offer => offer.contract_duration_months === 36), ""],
+      ["Månadspris", pick(monthly_offers, monthlyLinks, () => true),
+        '<p class="checked">Beräknat på aktuellt jämförpris – ingen prognos för årets elkostnad.</p>'],
+    ];
+    offers = `<div class="groups">${groups.map(([label, rows, note]) => `<div><h3>${label}</h3>${rows.length
+      ? `<ol class="offers">${rows.map(([offer, link]) => `<li>${contractOfferHtml(offer, link)}</li>`).join("")}</ol>${note}`
+      : "<p>Inget aktuellt erbjudande.</p>"}</div>`).join("")}</div>`;
   } else {
     const message = profile.status === "stale" ? "Uppgifterna är inaktuella." : "Jämförelsen är inte tillgänglig just nu.";
     offers = `<p class="notice">${message} Inga aktuella erbjudanden visas.</p>`;
@@ -1185,7 +1189,7 @@ function areaContractSummary(area,comparison){
 function contractOfferHtml(o,link){
   const e=escapeHtml;
   return `<strong>${e(o.provider)} — ${e(o.product_name)}</strong><br>${contractLabel(o)} · <strong>${SWEDISH_INTEGER.format(o.annual_cost_estimate)} kr/år (uppskattat)</strong> · ${monthlyContractCost(o)} · ${SWEDISH_DECIMAL.format(o.price_ore_per_kwh)} öre/kWh`+
-    (link.order_url?`<br><a class="order" href="${e(link.order_url)}" rel="nofollow sponsored noopener">Till elbolaget<span class="vh"> ${e(o.provider)}</span></a>`:'')+
+    (link.order_url?`<br><a class="order" href="${e(link.order_url)}" rel="nofollow${link.commercial_disclosure?' sponsored':''} noopener">Till elbolaget<span class="vh"> ${e(o.provider)}</span></a>`:'')+
     (link.commercial_disclosure?`<small>${e(link.commercial_disclosure)}</small>`:'');
 }
 function contractHtml(payload,spot,now){
