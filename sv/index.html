@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Elpris idag och elavtal i Sverige – även i ChatGPT | Elecz</title>
-  <meta name="description" content="Se elpriset idag i SE1–SE4 och hitta elavtal för ditt elområde. Kostnadsfritt, med avtalsdata från Elpriskollen. Fråga i ChatGPT eller använd vårt elpris API.">
+  <title>Elpriser idag i Sverige – spotpris just nu i SE1–SE4 | Elecz</title>
+  <meta name="description" content="Se elpriser idag i SE1, SE2, SE3 och SE4: spotpris just nu, dagens snittpris och lägsta pris, inklusive moms. Jämför sedan elavtal i ditt elområde.">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://elecz.com/sv/">
   <link rel="alternate" hreflang="en" href="https://elecz.com/electricity-price-api/">
@@ -17,8 +17,8 @@
   <link rel="alternate" hreflang="x-default" href="https://elecz.com/electricity-price-api/">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 
-  <meta property="og:title" content="Elpris idag och elavtal i Sverige – även i ChatGPT | Elecz">
-  <meta property="og:description" content="Se elpriset idag i SE1–SE4 och hitta elavtal för ditt elområde. Kostnadsfritt, med avtalsdata från Elpriskollen. Fråga i ChatGPT eller använd vårt elpris API.">
+  <meta property="og:title" content="Elpriser idag i Sverige – spotpris just nu i SE1–SE4 | Elecz">
+  <meta property="og:description" content="Se elpriser idag i SE1, SE2, SE3 och SE4: spotpris just nu, dagens snittpris och lägsta pris, inklusive moms. Jämför sedan elavtal i ditt elområde.">
   <meta property="og:url" content="https://elecz.com/sv/">
   <meta property="og:type" content="website">
 
@@ -111,6 +111,10 @@
     .zone-code { font-family: var(--mono); font-size: 0.78rem; font-weight: 500; color: var(--accent2); background: var(--accent-dim); display: inline-block; padding: 2px 7px; border-radius: 3px; margin-bottom: 8px; }
     .zone-city { font-size: 0.88rem; font-weight: 600; color: var(--text); }
     .area-links a, .plain a, .faq-a a { color: #8a5600; text-decoration: underline; text-underline-offset: .15em; }
+    .zone-card h3 { font-size: .95rem; margin-bottom: 8px; }
+    .zone-card h3 .zone-code { margin: 0 4px 0 0; }
+    .zone-price { font-size: 1.15rem; font-weight: 700; color: var(--text); }
+    .zone-day { font-size: .84rem; color: var(--text2); line-height: 1.6; margin: 6px 0 4px; }
     .area-links a { display: block; font-size: .9rem; margin-top: 6px; }
     .plain { font-size: .95rem; color: var(--text2); line-height: 1.75; max-width: 700px; margin-bottom: 14px; }
     @media (max-width: 680px) {
@@ -130,10 +134,10 @@
       "@type": "WebPage",
       "@id": "https://elecz.com/sv/#webpage",
       "url": "https://elecz.com/sv/",
-      "name": "Elpris idag och elavtal i Sverige – även i ChatGPT",
-      "description": "Se elpriset idag i SE1–SE4 och hitta elavtal för ditt elområde. Kostnadsfritt, med avtalsdata från Elpriskollen. Fråga i ChatGPT eller använd vårt elpris API.",
+      "name": "Elpriser idag i Sverige – spotpris just nu i SE1–SE4",
+      "description": "Se elpriser idag i SE1, SE2, SE3 och SE4: spotpris just nu, dagens snittpris och lägsta pris, inklusive moms. Jämför sedan elavtal i ditt elområde.",
       "inLanguage": "sv",
-      "dateModified": "2026-12-21",
+      "dateModified": "2026-12-25",
       "publisher": {
         "@type": "Organization",
         "name": "Elecz",
@@ -286,7 +290,7 @@
   <a href="/" class="nav-logo">⚡ Elecz<span class="dot">.</span>com</a>
   <div class="nav-links">
     <a href="/sv/elavtal/">Jämför elavtal</a>
-    <a href="/data/se/">Elpris idag</a>
+    <a href="#elpriser">Elpriser idag</a>
     <a href="/chatgpt/">ChatGPT-plugin</a>
     <a href="#utvecklare">För utvecklare</a>
     <span class="nav-lang"><a href="/electricity-price-api/">🇬🇧 English</a> · <a href="/de/">🇩🇪 Deutsch</a> · <a href="/fr/">🇫🇷 Français</a> · <a href="/es/">🇪🇸 Español</a> · <a href="/ja/">🇯🇵 日本語</a> · <a href="/fi/">🇫🇮 Suomi</a></span>
@@ -295,26 +299,23 @@
 </nav>
 
 <div class="hero">
-  <div class="hero-eyebrow">Elecz Sverige · Elavtal och elpriser</div>
-  <h1>Elpriser och elavtal<br><span class="hl">i ditt elområde.</span></h1>
-  <p class="hero-lead">Elecz är en kostnadsfri jämförelsetjänst för hushåll i Sverige. Se vilka elavtal i jämförelsen som är billigast just nu och vad elen kostar idag i SE1, SE2, SE3 och SE4.</p>
+  <div class="hero-eyebrow">Elecz Sverige · Elpriser och elavtal</div>
+  <h1>Elpriser idag<br><span class="hl">i ditt elområde.</span></h1>
+  <p class="hero-lead">Se vad elen kostar just nu i SE1, SE2, SE3 och SE4 och vilka elavtal i vår jämförelse som är billigast. Elecz är kostnadsfritt för hushåll i Sverige.</p>
   <div class="hero-ctas">
     <a href="/sv/elavtal/" class="btn-primary">Jämför elavtal →</a>
-    <a href="/data/se/" class="btn-secondary">Se elpriset idag</a>
+    <a href="#elpriser" class="btn-secondary">Se elpriser idag</a>
     <a href="/chatgpt/" class="btn-chatgpt">Fråga i ChatGPT →</a>
   </div>
   <p style="margin-top: 20px; font-size: 0.9rem; color: var(--text2);">Avtalsdata från Elpriskollen (Energimarknadsinspektionen). Ingen registrering. Nätavgift ingår inte.</p>
 </div>
 
-<div class="section" id="jamforelse">
-  <h2>Elavtal och elpris idag i ditt elområde</h2>
-  <p class="section-sub">Priset skiljer sig mellan Sveriges fyra elområden. Välj ditt område.</p>
-  <div class="zone-grid">
-    <div class="zone-card area-links"><div class="zone-code">SE1</div><div class="zone-city">Luleå, Kiruna och Piteå</div><a href="/data/se/se1/contracts/">Elavtal i SE1</a><a href="/data/se/se1/">Elpris idag i SE1</a></div>
-    <div class="zone-card area-links"><div class="zone-code">SE2</div><div class="zone-city">Sundsvall, Umeå och Östersund</div><a href="/data/se/se2/contracts/">Elavtal i SE2</a><a href="/data/se/se2/">Elpris idag i SE2</a></div>
-    <div class="zone-card area-links"><div class="zone-code">SE3</div><div class="zone-city">Stockholm, Göteborg och Uppsala</div><a href="/data/se/se3/contracts/">Elavtal i SE3</a><a href="/data/se/se3/">Elpris idag i SE3</a></div>
-    <div class="zone-card area-links"><div class="zone-code">SE4</div><div class="zone-city">Malmö, Helsingborg och Lund</div><a href="/data/se/se4/contracts/">Elavtal i SE4</a><a href="/data/se/se4/">Elpris idag i SE4</a></div>
-  </div>
+<div class="section" id="elpriser">
+  <h2>Elpriser idag i SE1, SE2, SE3 och SE4</h2>
+  <p class="section-sub">Priset skiljer sig mellan Sveriges fyra elområden och ändras varje kvart.</p>
+  <!-- SWEDISH_PRICES -->
+  <p class="plain">Priserna är spotpriser inklusive 25&nbsp;% moms. Nätavgift, energiskatt och elbolagets påslag ingår inte. Källa: ENTSO-E.</p>
+  <p><a href="/sv/elavtal/" class="btn-primary">Jämför elavtal i ditt elområde →</a></p>
   <p class="plain">Osäker på ditt elområde? Sök på din adress på <a href="https://www.natomraden.se/">Nätområden.se</a>.</p>
 </div>
 
@@ -517,6 +518,6 @@ curl "https://elecz.com/signal/contract?zone=SE3&consumption=6000"</pre>
   <a href="/terms/">API-villkor (EN)</a>
 </nav></footer>
 
-<nav aria-label="Swedish electricity price data"><a href="/data/se/">Elpris idag – Sweden</a> <a href="/data/se/se1/">SE1</a> · <a href="/data/se/se2/">SE2</a> · <a href="/data/se/se3/">SE3</a> · <a href="/data/se/se4/">SE4</a></nav>
+<nav aria-label="Swedish electricity price data"><a href="/data/se/">Svenska elprisdata</a> <a href="/data/se/se1/">SE1</a> · <a href="/data/se/se2/">SE2</a> · <a href="/data/se/se3/">SE3</a> · <a href="/data/se/se4/">SE4</a></nav>
 </body>
 </html>

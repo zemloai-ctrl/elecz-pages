@@ -274,7 +274,7 @@ test('consumer page links every offer, states that links are unpaid and handles 
   }
   assert(sectionFor(html,'SE1').includes('Inget aktuellt erbjudande.'));
   assert(!html.includes('sponsored'));
-  assert(html.includes('Elecz får i dag ingen provision')&&html.includes('Byta elavtal – så gör du'));
+  assert(html.includes('Elecz får i dag ingen provision')&&html.includes('Teckna eller byta elavtal – så gör du'));
 });
 test('each supplier shows once in price order while the area page keeps every offer',async t=>{
   const m=install(t,{asset:consumerTemplate,change:d=>{

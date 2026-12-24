@@ -1072,6 +1072,59 @@ function swedishConsumerArea(zone, profile) {
     <p><a href="/data/se/${id}/contracts/">Se alla avtal i jämförelsen för ${zone}</a></p></section>`;
 }
 
+const SWEDISH_HOME_SLOT = "<!-- SWEDISH_PRICES -->";
+const SWEDISH_HOME_WAIT_MS = 3000;
+// Weighted by period length, like tomorrow's average on the area pages.
+function swedishDaySummary(data, now) {
+  const day = SWEDISH_DAY.format(now);
+  const rows = data?.status === "ok" ? data.today.filter(p => SWEDISH_DAY.format(new Date(p.start_utc)) === day) : [];
+  if (!rows.length || !rows.every(p => Number.isFinite(p.price_ore_kwh))) return null;
+  const minutes = rows.reduce((total, p) => total + p.resolution_minutes, 0);
+  return {average: rows.reduce((total, p) => total + p.price_ore_kwh * p.resolution_minutes, 0) / minutes,
+    lowest: rows.reduce((best, p) => p.price_ore_kwh < best.price_ore_kwh ? p : best)};
+}
+
+function swedishHomePrices(zones, series, now) {
+  const price = ore => `${SWEDISH_DECIMAL.format(ore * SWEDISH_VAT_FACTOR)} öre/kWh`;
+  const areas = zones.map((zone, index) => {
+    const current = currentSwedishPeriod(series[index], now);
+    return {zone, id: zone.toLowerCase(), current: Number.isFinite(current?.price_ore_kwh) ? current : null,
+      day: swedishDaySummary(series[index], now)};
+  });
+  const priced = areas.filter(area => area.current);
+  const answer = priced.length
+    ? `<p class="plain">Elpriset just nu (${dataPeriod(priced[0].current)}) är ${SWEDISH_CITY_LIST.format(priced.map(area =>
+      `${price(area.current.price_ore_kwh)} i ${area.zone}`))}, inklusive moms.</p>`
+    : '<p class="plain">Aktuella priser är inte tillgängliga just nu.</p>';
+  return `${answer}<div class="zone-grid">${areas.map(({zone, id, current, day}) => `
+    <div class="zone-card area-links"><h3><span class="zone-code">${zone}</span> ${SWEDISH_CITIES[zone][0]}</h3>
+      ${current ? `<p class="zone-price">${price(current.price_ore_kwh)}</p>` : '<p class="zone-price">Pris saknas</p>'}
+      ${day ? `<p class="zone-day">Snitt idag: ${price(day.average)}<br>Lägst idag: ${price(day.lowest.price_ore_kwh)}, kl ${SWEDISH_CLOCK.format(new Date(day.lowest.start_utc))}</p>` : ""}
+      <a href="/data/se/${id}/">Elpris idag och imorgon i ${zone}</a><a href="/data/se/${id}/contracts/">Jämför elavtal i ${zone}</a></div>`).join("")}</div>`;
+}
+
+async function swedishHome(url, env, render, ctx) {
+  const asset = await env.ASSETS.fetch(new Request(url.origin + "/sv/"));
+  if (!asset.ok || !asset.headers.get("Content-Type")?.includes("text/html")) return asset;
+  const template = await asset.text();
+  const zones = DATA_MARKETS.find(market => market.code === "se").areas;
+  // A slow price source must not hold up the page; the fetch still fills the cache.
+  let timer;
+  const late = new Promise(resolve => { timer = setTimeout(resolve, SWEDISH_HOME_WAIT_MS, null); });
+  const snapshots = await Promise.all(zones.map(zone => {
+    const pending = dataSeries(zone, url.origin, render, ctx);
+    ctx.waitUntil(pending);
+    return Promise.race([pending, late]);
+  }));
+  clearTimeout(timer);
+  const now = Date.now();
+  const series = snapshots.map(snapshot => snapshot?.data ?? null);
+  const periods = series.map(data => currentSwedishPeriod(data, now));
+  const deadline = periods.every(Boolean)
+    ? Math.min(...snapshots.map(snapshot => snapshot.deadline), ...periods.map(period => Date.parse(period.end_utc))) : 0;
+  return new Response(template.replace(SWEDISH_HOME_SLOT, () => swedishHomePrices(zones, series, now)), {headers: seriesHeaders(deadline, false)});
+}
+
 async function swedishConsumerContracts(request, url, env, render, ctx) {
   const asset = await env.ASSETS.fetch(new Request(url.origin + SWEDISH_CONSUMER_PATH));
   if (!asset.ok || !asset.headers.get("Content-Type")?.includes("text/html")) return asset;
@@ -1108,6 +1161,7 @@ function dataAreaHtml(data,area,now,contracts=null) {
   if(!active)html+=`<p class="notice"><strong>${data.status==="stale"?"Prisuppgifterna är inaktuella":"Prisuppgifter saknas"}.</strong> Aktuella priser och kommande perioder visas inte.</p>`;
   else html+=`<h2>Vad kostar elen i ${area} just nu?</h2>${current?`<p><strong>${dataPrice(current)}</strong></p><p>${dataPeriod(current)} · ${escapeHtml(current.resolution_minutes)} min</p>`:'<p>Pris saknas för den aktuella perioden.</p>'}`;
   html+=`<p>Senaste kontroll: ${swedishTime(data.last_successful_check_at)}<br>Källa: ${escapeHtml(data.source??"Ej tillgänglig")}. Beräkningar: Elecz</p></section>`;
+  html+=`<p><a class="order" href="/data/se/${area.toLowerCase()}/contracts/">Jämför elavtal i ${area}</a></p>`;
   html+=`<section><h2>När är elen billigast under flera timmar i följd?</h2>${windows.length?'<ul>'+windows.map(([h,p])=>`<li><strong>${escapeHtml(h)} tim</strong> — ${dataPrice(p,true)}<br>${dataPeriod(p)}</li>`).join('')+'</ul>':'<p>Inga kommande sammanhängande perioder tillgängliga.</p>'}</section>`;
   const shown=future.slice(0,DATA_CHEAPEST_SHOWN);
   html+=`<section><h2>Vilka kommande prisperioder är billigast?</h2>${shown.length?'<ol>'+shown.map(p=>`<li>${dataPeriod(p)} · ${escapeHtml(p.resolution_minutes)} min — ${dataPrice(p)}</li>`).join('')+'</ol>'+(future.length>shown.length?`<p>${shown.length} av ${future.length} billigaste kommande prisperioder visas. Hela listan: <a href="/data/${market.code}/${area.toLowerCase()}.json">JSON</a>.</p>`:''):'<p>Inga kommande prisperioder tillgängliga.</p>'}</section>`;
@@ -1325,10 +1379,10 @@ async function dataRoute(request,url,render,ctx) {
     if (!country) catalog.dataset.push({'@type':'Dataset',name:'US residential electricity prices by state',url:'https://elecz.com/data/us/',description:US_DESCRIPTION});
     const content='<h1>Electricity price data</h1>'+markets.map(m=>`<h2><a href="/data/${m.code}/">${escapeHtml(m.name)}</a> · Elpris idag</h2>${m.code==='se'?'<p>SE1: northern Sweden; SE2: north-central; SE3: south-central; SE4: southern Sweden.</p>':''}<ul>`+m.areas.map(z=>`<li><a href="/data/${m.code}/${z.toLowerCase()}/">${z} — elpris idag</a> · ${m.code==="se"?`<a href="/data/se/${z.toLowerCase()}/contracts/">Elavtal</a> · `:""} <a href="/data/${m.code}/${z.toLowerCase()}.json">JSON</a></li>`).join('')+'</ul>').join('');
     if(!country) catalog.dataset.push(...auCatalog().dataset);
-    const swedishContent=country&&`<h1>Svenska elprisdata</h1><p>SE1: norra Sverige. SE2: norra Mellansverige. SE3: södra Mellansverige. SE4: södra Sverige.</p><ul>${country.areas.map(z=>`<li><a href="/data/se/${z.toLowerCase()}/">${z} – elpris i dag</a> · <a href="/data/se/${z.toLowerCase()}/contracts/">Elavtal</a> · <a href="/data/se/${z.toLowerCase()}.json">JSON</a></li>`).join('')}</ul>`;
-    const title=country?'Svenska elprisdata – SE1–SE4':'Electricity price data – Sweden, Australia and US states';
+    const swedishContent=country&&`<h1>Svenska elprisdata</h1><p>SE1: norra Sverige. SE2: norra Mellansverige. SE3: södra Mellansverige. SE4: södra Sverige.</p><p>Öppna data för utvecklare och AI-agenter, som HTML och JSON. För hushåll: <a href="/sv/">elpriser idag</a> och <a href="/sv/elavtal/">jämför elavtal</a>.</p><ul>${country.areas.map(z=>`<li><a href="/data/se/${z.toLowerCase()}/">${z} – prisdata</a> · <a href="/data/se/${z.toLowerCase()}/contracts/">Elavtal</a> · <a href="/data/se/${z.toLowerCase()}.json">JSON</a></li>`).join('')}</ul>`;
+    const title=country?'Svenska elprisdata – SE1–SE4, HTML och JSON':'Electricity price data – Sweden, Australia and US states';
     const links=country?content:content+'<h2><a href="/data/us/">US residential electricity prices</a></h2><p>Monthly EIA averages for all 50 states and Washington DC.</p><h2><a href="/data/au/">Australian electricity data</a></h2><p>Current wholesale prices, verified free hours and offers by network. <a href="/data/au/index.json">Australia JSON catalogue</a></p>';
-    return new Response(request.method==='HEAD'?null:json?JSON.stringify(catalog):dataShell(title,country?'Elpris i dag, prisperioder och billigaste kommande timmar.':
+    return new Response(request.method==='HEAD'?null:json?JSON.stringify(catalog):dataShell(title,country?'Öppna svenska elprisdata för SE1–SE4: spotpriser, prisperioder och avtalsjämförelser som HTML och JSON.':
       'Explore electricity prices in Sweden and Australia and monthly EIA residential averages for all 50 US states and Washington DC. View tables and JSON data.',url.pathname,country?swedishContent:links,catalog,country?SWEDISH_SPOT_FOOTER:undefined,country?"sv":"en"),{headers:{'Content-Type':json?'application/json; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'public, max-age=3600'}});
   }
   return new Response('Not found',{status:404,headers:{'Cache-Control':'no-store'}});
@@ -1913,6 +1967,7 @@ export default {
     if (path === US_PATH || path === US_JSON) return usRoute(request,url,RENDER,env.ELECZ_USAGE_INTERNAL_TOKEN);
     if (path === "/data/au" || path.startsWith("/data/au/")) return auDataRoute(request,url,RENDER,ctx,env.ELECZ_USAGE_INTERNAL_TOKEN);
     if ((request.method === "GET" || request.method === "HEAD") && (path === "/sv/elavtal" || path === SWEDISH_CONSUMER_PATH)) return swedishConsumerContracts(request,url,env,RENDER,ctx);
+    if (request.method === "GET" && path === "/sv/") return swedishHome(url,env,RENDER,ctx);
     if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);
     // Public rolling 24h request counter. Cloudflare credentials stay server-side.
     if (path === "/usage") {

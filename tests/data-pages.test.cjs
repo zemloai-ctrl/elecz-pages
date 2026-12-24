@@ -27,7 +27,7 @@ function install(t,{body,cc='public, max-age=37, must-revalidate',age='4',latenc
   t.after(()=>{globalThis.fetch=oldFetch;if(oldCaches===undefined)delete globalThis.caches;else globalThis.caches=oldCaches});
   return {calls,contractCalls,puts,stored,at(v){now=v},async request(url,init){const tasks=[];
     const response=await(await worker).default.fetch(new Request('https://elecz.example'+url,init),
-      {...env,ASSETS:{fetch:()=>{throw Error('Unexpected asset')}}},{waitUntil:p=>tasks.push(p)});
+      {ASSETS:{fetch:()=>{throw Error('Unexpected asset')}},...env},{waitUntil:p=>tasks.push(p)});
     await Promise.all(tasks);return response;}};
 }
 const geo={
@@ -194,6 +194,7 @@ test('all original Worker code is byte-identical outside the approved new route 
   let original=(source.slice(0,start)+source.slice(end)).replace(/\r\n/g,'\n');
   for(const hook of [
     "    if ((request.method === \"GET\" || request.method === \"HEAD\") && (path === \"/sv/elavtal\" || path === SWEDISH_CONSUMER_PATH)) return swedishConsumerContracts(request,url,env,RENDER,ctx);\n",
+    '    if (request.method === "GET" && path === "/sv/") return swedishHome(url,env,RENDER,ctx);\n',
     '    if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);\n',
     '    if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);\n',
     '    if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);\n',
@@ -443,4 +444,32 @@ test("Australian dataset markup includes description, licence and creator",async
       if(node["@type"]==="Dataset") assert(node.description.trim().length>=50);
     }
   }
+});
+
+const homeTemplate=fs.readFileSync(path.join(__dirname,'../sv/index.html'),'utf8');
+const homeEnv={ASSETS:{fetch:()=>new Response(homeTemplate,{headers:{'Content-Type':'text/html'}})}};
+test('Swedish home page shows current prices for all four areas and leads to contracts',async t=>{
+  const m=install(t,{env:homeEnv});const r=await m.request('/sv/'),html=await r.text();
+  assert.equal(r.status,200);assert.equal(m.calls.length,4);assert(!html.includes('SWEDISH_PRICES'));
+  assert.match(r.headers.get('Cache-Control'),/^public, max-age=\d+, must-revalidate$/);
+  const format=ore=>(ore*1.25).toLocaleString('sv-SE',{minimumFractionDigits:2,maximumFractionDigits:2})+' öre/kWh';
+  for(const zone of ['SE1','SE2','SE3','SE4']){
+    const current=(fixtures[zone]??fixtures.SE3).current_period;
+    if(fixtures[zone])assert(html.includes(format(current.price_ore_kwh)+' i '+zone));
+    assert(html.includes('href="/data/se/'+zone.toLowerCase()+'/contracts/">Jämför elavtal i '+zone));
+  }
+  await m.request('/sv/');assert.equal(m.calls.length,4);
+});
+test('Swedish home page stays usable and uncached without prices',async t=>{
+  const m=install(t,{env:homeEnv,reply:()=>new Response(null,{status:503})});const r=await m.request('/sv/'),html=await r.text();
+  assert.equal(r.status,200);assert.equal(r.headers.get('Cache-Control'),'no-store');
+  assert(html.includes('Aktuella priser är inte tillgängliga just nu.')&&html.includes('Pris saknas')&&html.includes('href="/sv/elavtal/"'));
+  assert(!html.includes('NaN')&&!html.includes('undefined'));
+});
+test('Swedish pages keep separate search roles',async t=>{
+  const m=install(t);const data=await(await m.request('/data/se/')).text(),area=await(await m.request('/data/se/se3/')).text();
+  assert.match(homeTemplate,/<title>Elpriser idag/);
+  assert.match(data,/<title>Svenska elprisdata/);assert(!/<title>[^<]*idag/i.test(data));
+  assert(data.includes('href="/sv/"')&&data.includes('href="/sv/elavtal/"'));
+  assert(area.indexOf('class="order" href="/data/se/se3/contracts/"')<area.indexOf('När är elen billigast'));
 });
