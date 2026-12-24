@@ -507,3 +507,26 @@ test('US residential Dataset declares EIA reuse terms in both page and catalogue
   const json=await(await mock.request('/data/index.json')).json();
   assert.equal(json.dataset.find(node=>node.url==='https://elecz.com/data/us/').license,license);
 });
+
+
+test('short Swedish HTML routes redirect to canonical URLs without losing the query',async t=>{
+  const mock=install(t);
+  for(const zone of ['se1','se2','se3','se4'])for(const tail of ['', '/contracts'])for(const method of ['GET','HEAD']){
+    const path='/data/se/'+zone+tail;
+    const query='?consumption=6000&utm_source=muse';
+    const r=await mock.request(path+query,{method});
+    assert.equal(r.status,301,path);
+    assert.equal(r.headers.get('Location'),'https://elecz.example'+path+'/'+query);
+  }
+  for(const path of ['/data/se/se5','/data/se/se5/contracts','/data/se/se3/unknown'])assert.equal((await mock.request(path)).status,404);
+  assert.equal((await mock.request('/data/se/se3',{method:'POST'})).status,405);
+  assert.equal(mock.calls.length,0);assert.equal(mock.contractCalls.length,0);
+  assert.equal((await mock.request('/data/se/se3.json')).status,200);
+});
+test('Swedish price pages label the displayed times as Swedish local time',async t=>{
+  const mock=install(t,{env:homeEnv});
+  for(const path of ['/sv/','/data/se/se1/','/data/se/se2/','/data/se/se3/','/data/se/se4/']){
+    const response=await mock.request(path);assert.equal(response.status,200,path);
+    assert((await response.text()).includes('Alla tider anges i svensk lokal tid (CET/CEST).'),path);
+  }
+});
