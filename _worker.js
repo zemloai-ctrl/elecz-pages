@@ -4,6 +4,7 @@ const US_DESCRIPTION = "Elecz provides official EIA residential electricity pric
 
 const US_JSON = "/data/us/index.json";
 const US_SOURCE = "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a";
+const US_DATA_LICENSE = "https://www.eia.gov/about/copyrights_reuse.php";
 
 // Fixed geographic layout, independent of price ranks and API row order.
 const US_GRID = [
@@ -198,6 +199,7 @@ function usHtml(rows, updated, stale) {
     ${faq.map(([q,a])=>`<h3>${escapeHtml(q)}</h3><p>${escapeHtml(a)}</p>`).join("")}`;
   return dataShell(title,"US electricity prices by state: official EIA monthly residential averages for all 50 states and DC, with a free REST API and MCP for AI agents.",US_PATH,body,[{
     "@context":"https://schema.org","@type":"Dataset",name:title,description:US_DESCRIPTION,
+    license:US_DATA_LICENSE,
     url:"https://elecz.com/data/us/",temporalCoverage:month,spatialCoverage:"United States",
     dateModified:updated,distribution:[
       {"@type":"DataDownload",encodingFormat:"application/json",contentUrl:"https://elecz.com"+US_JSON},
@@ -1390,7 +1392,7 @@ async function dataRoute(request,url,render,ctx) {
   const country=DATA_MARKETS.find(m=>url.pathname===`/data/${m.code}/`);
   if(["/data/","/data/index.json"].includes(url.pathname)||country){
     const markets=country?[country]:DATA_MARKETS,catalog=dataCatalog(markets),json=url.pathname.endsWith('.json');
-    if (!country) catalog.dataset.push({'@type':'Dataset',name:'US residential electricity prices by state',url:'https://elecz.com/data/us/',description:US_DESCRIPTION});
+    if (!country) catalog.dataset.push({'@type':'Dataset',name:'US residential electricity prices by state',url:'https://elecz.com/data/us/',description:US_DESCRIPTION,license:US_DATA_LICENSE});
     const content='<h1>Electricity price data</h1>'+markets.map(m=>`<h2><a href="/data/${m.code}/">${escapeHtml(m.name)}</a> · Elpris idag</h2>${m.code==='se'?'<p>SE1: northern Sweden; SE2: north-central; SE3: south-central; SE4: southern Sweden.</p>':''}<ul>`+m.areas.map(z=>`<li><a href="/data/${m.code}/${z.toLowerCase()}/">${z} — elpris idag</a> · ${m.code==="se"?`<a href="/data/se/${z.toLowerCase()}/contracts/">Elavtal</a> · `:""} <a href="/data/${m.code}/${z.toLowerCase()}.json">JSON</a></li>`).join('')+'</ul>').join('');
     if(!country) catalog.dataset.push(...auCatalog().dataset);
     const swedishContent=country&&`<h1>Svenska elprisdata</h1><p>SE1: norra Sverige. SE2: norra Mellansverige. SE3: södra Mellansverige. SE4: södra Sverige.</p><p>Öppna data för utvecklare och AI-agenter, som HTML och JSON. För hushåll: <a href="/sv/">elpriser idag</a> och <a href="/sv/elavtal/">jämför elavtal</a>.</p><ul>${country.areas.map(z=>`<li><a href="/data/se/${z.toLowerCase()}/">${z} – prisdata</a> · <a href="/data/se/${z.toLowerCase()}/contracts/">Elavtal</a> · <a href="/data/se/${z.toLowerCase()}.json">JSON</a></li>`).join('')}</ul>`;
