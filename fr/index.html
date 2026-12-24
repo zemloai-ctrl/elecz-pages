@@ -191,7 +191,7 @@
         "name": "Elecz compare-t-il les offres de fournisseurs d'électricité en France ?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Pas encore. L'outil best_energy_contract compare actuellement les contrats spot et fixes pour FI, SE, NO, DK, DE, GB, AU et NZ. Pour la France, Elecz fournit le prix spot et les heures les moins chères (zone FR) ; la comparaison de contrats est sur la feuille de route."
+          "text": "Pas encore. L'outil best_energy_contract compare actuellement les contrats spot et fixes pour FI, SE, IT et AU. Pour la France, Elecz fournit le prix spot et les heures les moins chères (zone FR) ; la comparaison de contrats est sur la feuille de route."
         }
       },
       {
@@ -349,7 +349,7 @@
     </div>
     <div class="tool-card">
       <div class="tool-name">best_energy_contract</div>
-      <div class="tool-desc">Options de contrat en temps réel — disponible pour FI, SE, NO, DK, DE, GB, AU, NZ. Pour la zone FR, retourne le prix spot avec le statut de comparaison de contrat. Aussi via REST : <code style="font-family:var(--mono);font-size:0.78rem;color:var(--accent2)">GET /signal/contract</code></div>
+      <div class="tool-desc">Options de contrat en temps réel — disponible pour FI, SE, IT et AU. Pour la zone FR, retourne le prix spot avec le statut de comparaison de contrat. Aussi via REST : <code style="font-family:var(--mono);font-size:0.78rem;color:var(--accent2)">GET /signal/contract</code></div>
     </div>
   </div>
 
@@ -370,7 +370,7 @@
 curl "https://elecz.com/signal/cheapest-hours?zone=FR&hours=5"
 curl "https://elecz.com/signal/contract?zone=FR"
 <span class="c"># → spot_price disponible, contract_comparison: "not_available" pour FR
-# Zones avec comparaison de contrat complète : FI, SE, NO, DK, DE, GB, AU, NZ</span></pre>
+# Zones avec comparaison de contrat : FI, SE (partielle), IT (partielle), AU</span></pre>
   </div>
 </div>
 
@@ -567,7 +567,7 @@ curl "https://elecz.com/signal/contract?zone=FR"
     </div>
     <div class="faq-item">
       <div class="faq-q">Elecz compare-t-il les offres de fournisseurs d'électricité en France ?</div>
-      <div class="faq-a">Pas encore. L'outil <code>best_energy_contract</code> compare actuellement les contrats spot et fixes pour FI, SE, NO, DK, DE, GB, AU et NZ. Pour la France, Elecz fournit le prix spot et les heures les moins chères (zone <code>FR</code>) ; la comparaison de contrats est sur la feuille de route.</div>
+      <div class="faq-a">Pas encore. L'outil <code>best_energy_contract</code> compare actuellement les contrats spot et fixes pour FI, SE, IT et AU. Pour la France, Elecz fournit le prix spot et les heures les moins chères (zone <code>FR</code>) ; la comparaison de contrats est sur la feuille de route.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">Elecz fonctionne-t-il avec Home Assistant ou n8n ?</div>

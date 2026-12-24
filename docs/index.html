@@ -98,9 +98,9 @@
   <h2 id="what">What is Elecz?</h2>
   <p>Elecz turns real-time electricity prices into actionable signals — for AI agents, home automation, and anyone whose decisions depend on when they use electricity.</p>
   <p>A language model cannot know the current electricity price. It was trained on historical data. Without a real-time API call, any answer it gives is a guess. Elecz is that call.</p>
-  <p><strong>Contract comparison:</strong> FI · SE · NO · DK · DE · GB · AU · NZ</p>
-  <p><strong>Spot price + cheapest hours:</strong> All of the above (except AU and NZ) + NL · BE · AT · FR · IT · PL · CZ · HU · RO · ES · PT · HR · BG · SI · SK · GR · EE · LV · LT · CH · RS · BA · ME · MK · IE · US-CA · US-TX · US-NY · CA-ON · JP (9 zones) · MX (14 zones)</p>
-  <p><strong>Spot price only:</strong> KR · KR-JEJU · ZA (regulated) · PH-LUZ · PH-VIS · PH-MIN (regulated). AU and NZ have spot price and contract comparison, but no <code>cheapest_hours</code> (no public day-ahead prices).</p>
+  <p><strong>Contract comparison:</strong> FI · SE (partial) · IT (partial) · AU (postcode required)</p>
+  <p><strong>Spot price + cheapest hours:</strong> FI · SE · NO · DK · DE · GB · NL · BE · AT · FR · IT · PL · CZ · HU · RO · ES · PT · HR · BG · SI · SK · GR · EE · LV · LT · CH · RS · BA · ME · MK · IE · US-CA · US-TX · US-NY · CA-ON · JP (9 zones) · MX (14 zones)</p>
+  <p><strong>Spot price only:</strong> KR · KR-JEJU · ZA (regulated) · PH-LUZ · PH-VIS · PH-MIN (regulated). AU and NZ have spot prices, but no <code>cheapest_hours</code> (no public day-ahead prices).</p>
 
   <h2 id="connect">Connect in 30 seconds</h2>
   <h3>Claude / Claude Code / any MCP client</h3>
@@ -189,11 +189,13 @@ curl "https://elecz.com/signal?zone=GB&consumption=2700"</pre>
   <h2 id="markets">Supported Markets</h2>
   <table>
     <tr><th>Zone</th><th>Spot</th><th>Cheapest Hours</th><th>Contracts</th><th>Source</th></tr>
-    <tr><td>FI, SE (SE1–SE4), NO (NO1–NO5), DK (DK1–DK2), DE</td><td>✓</td><td>✓</td><td>✓</td><td>ENTSO-E</td></tr>
-    <tr><td>GB (+ regional GB-A..GB-P)</td><td>✓</td><td>✓</td><td>✓</td><td>Octopus Agile</td></tr>
-    <tr><td>AU-NSW, AU-VIC, AU-QLD, AU-SA, AU-TAS</td><td>✓</td><td>—</td><td>✓</td><td>AEMO NEM</td></tr>
-    <tr><td>NZ-NI, NZ-SI</td><td>✓</td><td>—</td><td>✓</td><td>EM6</td></tr>
-    <tr><td>NL, BE, AT, FR, IT (6 zones), PL, CZ, HU, RO, IE</td><td>✓</td><td>✓</td><td>—</td><td>ENTSO-E</td></tr>
+    <tr><td>FI</td><td>✓</td><td>✓</td><td>✓</td><td>ENTSO-E</td></tr>
+    <tr><td>SE (SE1–SE4), IT (6 zones)</td><td>✓</td><td>✓</td><td>✓ partial</td><td>ENTSO-E</td></tr>
+    <tr><td>NO (NO1–NO5), DK (DK1–DK2), DE</td><td>✓</td><td>✓</td><td>—</td><td>ENTSO-E</td></tr>
+    <tr><td>GB (+ regional GB-A..GB-P)</td><td>✓</td><td>✓</td><td>—</td><td>Octopus Agile</td></tr>
+    <tr><td>AU-NSW, AU-VIC, AU-QLD, AU-SA, AU-TAS</td><td>✓</td><td>—</td><td>✓ postcode required</td><td>AEMO NEM</td></tr>
+    <tr><td>NZ-NI, NZ-SI</td><td>✓</td><td>—</td><td>—</td><td>EM6</td></tr>
+    <tr><td>NL, BE, AT, FR, PL, CZ, HU, RO, IE</td><td>✓</td><td>✓</td><td>—</td><td>ENTSO-E</td></tr>
     <tr><td>ES, PT, HR, BG, SI, SK, GR</td><td>✓</td><td>✓</td><td>—</td><td>ENTSO-E</td></tr>
     <tr><td>EE, LV, LT, CH, RS, BA, ME, MK</td><td>✓</td><td>✓</td><td>—</td><td>ENTSO-E</td></tr>
     <tr><td><a href="/data/us/">US residential electricity prices by state</a> (US-XX)</td><td>Monthly</td><td>—</td><td>—</td><td>EIA</td></tr>
