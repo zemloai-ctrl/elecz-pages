@@ -1185,7 +1185,7 @@ function areaContractSummary(area,comparison){
 function contractOfferHtml(o,link){
   const e=escapeHtml;
   return `<strong>${e(o.provider)} — ${e(o.product_name)}</strong><br>${contractLabel(o)} · <strong>${SWEDISH_INTEGER.format(o.annual_cost_estimate)} kr/år (uppskattat)</strong> · ${monthlyContractCost(o)} · ${SWEDISH_DECIMAL.format(o.price_ore_per_kwh)} öre/kWh`+
-    (link.order_url?`<br><a class="order" href="${e(link.order_url)}" rel="nofollow sponsored noopener">Teckna avtal<span class="vh"> hos ${e(o.provider)}</span></a>`:'')+
+    (link.order_url?`<br><a class="order" href="${e(link.order_url)}" rel="nofollow sponsored noopener">Till elbolaget<span class="vh"> ${e(o.provider)}</span></a>`:'')+
     (link.commercial_disclosure?`<small>${e(link.commercial_disclosure)}</small>`:'');
 }
 function contractHtml(payload,spot,now){
