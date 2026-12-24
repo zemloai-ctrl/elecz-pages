@@ -211,14 +211,18 @@ for(const pathname of ['/sv/elavtal','/sv/elavtal/'])test(pathname+' renders all
     assert(section.includes('href="/data/se/'+zone.toLowerCase()+'/contracts/"'));
     assert(section.includes('<time datetime="'+checkedAt+'"'));
     assert(html.includes('href="#'+zone.toLowerCase()+'"'));
-    assert.equal((section.match(/<li>/g)||[]).length,3);
-    for(const offer of [data.top_fixed_offers[0],data.top_fixed_offers.find(o=>o.contract_duration_months===36),data.monthly_offers[0]]){
-      assert(section.includes(offer.product_name));
-    }
+    const expected=[12,36].map(months=>data.top_fixed_offers.filter(o=>o.contract_duration_months===months).slice(0,3))
+      .concat([data.monthly_offers.slice(0,3)]);
+    const groups=section.split('<h3>').slice(1);
+    assert.deepEqual(groups.map(g=>g.split('</h3>')[0]),['Fast pris 1 år','Fast pris 3 år','Månadspris']);
+    groups.forEach((group,i)=>{
+      const cards=group.split('<li>').slice(1);
+      assert.equal(cards.length,expected[i].length);
+      cards.forEach((card,j)=>assert(card.includes(expected[i][j].product_name)));
+    });
     const monthlyNote='Beräknat på aktuellt jämförpris – ingen prognos för årets elkostnad.';
-    const cards=section.split('<li>').slice(1);
-    assert(cards[2].includes(monthlyNote));
-    assert(cards.slice(0,2).every(card=>!card.includes(monthlyNote)));
+    assert(groups[2].includes(monthlyNote));
+    assert(groups.slice(0,2).every(group=>!group.includes(monthlyNote)));
     assert(!section.includes('Till elbolaget'));
   }
 });
@@ -234,7 +238,7 @@ test('unavailable and expired offers do not affect other areas',async t=>{
   assert(sectionFor(html,'SE2').includes('Jämförelsen är inte tillgänglig just nu.'));
   assert(sectionFor(html,'SE3').includes('Uppgifterna är inaktuella.'));
   for(const zone of ['SE2','SE3'])assert(!sectionFor(html,zone).includes('<li>'));
-  for(const zone of ['SE1','SE4'])assert.equal((sectionFor(html,zone).match(/<li>/g)||[]).length,3);
+  for(const zone of ['SE1','SE4'])assert.equal((sectionFor(html,zone).match(/<li>/g)||[]).length,9);
 });
 test('only a verified source order link renders',async t=>{
   const link='https://supplier.example/avtal';
@@ -246,9 +250,38 @@ test('only a verified source order link renders',async t=>{
     d.monthly_offers[0].direct_url='https://unverified.example/';
   }});
   const html=await(await m.request('/sv/elavtal/')).text();
-  assert(html.includes('href="'+link+'" rel="nofollow sponsored noopener">Till elbolaget<span'));
+  assert(html.includes('href="'+link+'" rel="nofollow noopener">Till elbolaget<span'));
   assert(!html.includes('unverified.example'));
   assert.equal((html.match(/>Till elbolaget<span/g)||[]).length,1);
+});
+test('consumer page links every offer, states that links are unpaid and handles short categories',async t=>{
+  const m=install(t,{asset:consumerTemplate,change:d=>{
+    d.top_fixed_offers.concat(d.monthly_offers).forEach((o,i)=>{o.go_url='https://elecz.com/go/SE_EPK_'+(i+1)+'?zone=SE&src=rest';});
+    d.best_fixed=structuredClone(d.top_fixed_offers[0]);
+    if(d.zone==='SE1')d.monthly_offers=[];
+    if(d.zone==='SE2')d.monthly_offers=d.monthly_offers.slice(0,1);
+  }});
+  const html=await(await m.request('/sv/elavtal/')).text();
+  assert.equal(m.calls.length,4);
+  for(const [zone,count] of [['SE1',6],['SE2',7],['SE3',9],['SE4',9]]){
+    const section=sectionFor(html,zone);
+    assert.equal((section.match(/<li>/g)||[]).length,count);
+    assert.equal((section.match(/class="order"/g)||[]).length,count);
+    assert.equal((section.match(/src=web"/g)||[]).length,count);
+  }
+  assert(sectionFor(html,'SE1').includes('Inget aktuellt erbjudande.'));
+  assert(!html.includes('sponsored'));
+  assert(html.includes('Elecz får i dag ingen provision')&&html.includes('Så tecknar du ett elavtal'));
+});
+test('an offer with a commercial disclosure is marked as sponsored',async t=>{
+  const m=install(t,{asset:consumerTemplate,change:d=>{
+    if(d.zone!=='SE1')return;
+    Object.assign(d.top_fixed_offers[0],{go_url:'https://elecz.com/go/SE_EPK_32?zone=SE',commercial_disclosure:'Reklamlänk'});
+    d.best_fixed=structuredClone(d.top_fixed_offers[0]);
+  }});
+  const html=await(await m.request('/sv/elavtal/')).text();
+  assert.equal((html.match(/rel="nofollow sponsored noopener"/g)||[]).length,1);
+  assert(html.includes('<small>Reklamlänk</small>'));
 });
 test('Swedish supplier go links are marked as website clicks',async t=>{
   const m=install(t,{change:d=>{d.top_fixed_offers[0].go_url='https://elecz.com/go/SE_EPK_32?zone=SE&src=rest';d.best_fixed=structuredClone(d.top_fixed_offers[0]);}});
