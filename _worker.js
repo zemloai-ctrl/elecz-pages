@@ -860,6 +860,8 @@ const SWEDISH_CITIES={
   SE3:["Stockholm","Göteborg","Uppsala"],
   SE4:["Malmö","Helsingborg","Lund"],
 };
+const SWEDISH_AREA_NAMES={SE1:"elområde 1 i norra Sverige",SE2:"elområde 2 i norra Mellansverige",
+  SE3:"elområde 3 i södra Mellansverige",SE4:"elområde 4 i södra Sverige, där hela Skåne ingår"};
 const SWEDISH_CITY_LIST=new Intl.ListFormat("sv-SE");
 // Svenska kraftnät's network areas overlaid with SCB RegSO 2025 municipal boundaries.
 // The list excludes municipalities with significant overlap in more than one bidding area.
@@ -1073,6 +1075,7 @@ function swedishConsumerArea(zone, profile) {
 }
 
 const SWEDISH_HOME_SLOT = "<!-- SWEDISH_PRICES -->";
+const SWEDISH_HOME_NOW_SLOT = "<!-- SWEDISH_PRICES_NOW -->";
 const SWEDISH_HOME_WAIT_MS = 3000;
 // Weighted by period length, like tomorrow's average on the area pages.
 function swedishDaySummary(data, now) {
@@ -1103,6 +1106,15 @@ function swedishHomePrices(zones, series, now) {
       <a href="/data/se/${id}/">Elpris idag och imorgon i ${zone}</a><a href="/data/se/${id}/contracts/">Jämför elavtal i ${zone}</a></div>`).join("")}</div>`;
 }
 
+// The four current prices sit directly under the heading, visible without scrolling.
+function swedishHomeNow(zones, series, now) {
+  return `<ul class="now">${zones.map((zone, index) => {
+    const ore = currentSwedishPeriod(series[index], now)?.price_ore_kwh;
+    return `<li><a href="/data/se/${zone.toLowerCase()}/"><span>${zone} ${SWEDISH_CITIES[zone][0]}</span><strong>${
+      Number.isFinite(ore) ? `${SWEDISH_DECIMAL.format(ore * SWEDISH_VAT_FACTOR)} öre/kWh` : "Pris saknas"}</strong></a></li>`;
+  }).join("")}</ul>`;
+}
+
 async function swedishHome(url, env, render, ctx) {
   const asset = await env.ASSETS.fetch(new Request(url.origin + "/sv/"));
   if (!asset.ok || !asset.headers.get("Content-Type")?.includes("text/html")) return asset;
@@ -1122,7 +1134,9 @@ async function swedishHome(url, env, render, ctx) {
   const periods = series.map(data => currentSwedishPeriod(data, now));
   const deadline = periods.every(Boolean)
     ? Math.min(...snapshots.map(snapshot => snapshot.deadline), ...periods.map(period => Date.parse(period.end_utc))) : 0;
-  return new Response(template.replace(SWEDISH_HOME_SLOT, () => swedishHomePrices(zones, series, now)), {headers: seriesHeaders(deadline, false)});
+  const html = template.replace(SWEDISH_HOME_NOW_SLOT, () => swedishHomeNow(zones, series, now))
+    .replace(SWEDISH_HOME_SLOT, () => swedishHomePrices(zones, series, now));
+  return new Response(html, {headers: seriesHeaders(deadline, false)});
 }
 
 async function swedishConsumerContracts(request, url, env, render, ctx) {
@@ -1154,10 +1168,10 @@ function dataAreaHtml(data,area,now,contracts=null) {
   const current=currentSwedishPeriod(data,now);
   const future=active?data.cheapest_future_periods.filter(p=>Date.parse(p.start_utc)>now):[];
   const windows=active?Object.entries(data.best_future_windows).filter(([,p])=>p&&Date.parse(p.start_utc)>now):[];
-  const title=`Elpris idag och imorgon i ${area} – ${SWEDISH_CITY_LIST.format(SWEDISH_CITIES[area])}`;
+  const title=`Elpris idag och imorgon i ${area} – ${area==="SE4"?"Skåne, ":""}${SWEDISH_CITY_LIST.format(SWEDISH_CITIES[area])}`;
   const answer=swedishAnswer(area,data,contracts,now);
   const updated=data.content_changed_at||data.last_successful_check_at;
-  let html=`<h1>${title}</h1><p>${escapeHtml(answer)}</p>${updatedSwedishHtml(updated)}<section class="summary" aria-label="Aktuellt spotpris och senaste kontroll">`;
+  let html=`<h1>${title}</h1><p>${escapeHtml(answer)}</p><p>${area} är ${SWEDISH_AREA_NAMES[area]}.</p>${updatedSwedishHtml(updated)}<section class="summary" aria-label="Aktuellt spotpris och senaste kontroll">`;
   if(!active)html+=`<p class="notice"><strong>${data.status==="stale"?"Prisuppgifterna är inaktuella":"Prisuppgifter saknas"}.</strong> Aktuella priser och kommande perioder visas inte.</p>`;
   else html+=`<h2>Vad kostar elen i ${area} just nu?</h2>${current?`<p><strong>${dataPrice(current)}</strong></p><p>${dataPeriod(current)} · ${escapeHtml(current.resolution_minutes)} min</p>`:'<p>Pris saknas för den aktuella perioden.</p>'}`;
   html+=`<p>Senaste kontroll: ${swedishTime(data.last_successful_check_at)}<br>Källa: ${escapeHtml(data.source??"Ej tillgänglig")}. Beräkningar: Elecz</p></section>`;
@@ -1294,7 +1308,7 @@ function contractHtml(payload,spot,now){
   const updated=payload.profiles.flatMap(p=>p.status==="ok"?
     [p.comparison.calculated_at,p.last_successful_check_at].filter(value=>value&&Number.isFinite(Date.parse(value))):[])
     .reduce((latest,value)=>!latest||Date.parse(value)>Date.parse(latest)?value:latest,null);
-  let html=`<h1>${title}</h1><p>${e(answer)}</p>${updatedSwedishHtml(updated)}`;
+  let html=`<h1>${title}</h1><p>${e(answer)}</p><p>${zone} är ${SWEDISH_AREA_NAMES[zone]}.</p>${updatedSwedishHtml(updated)}`;
   // Core's first offer of each type is already its best. Read that position;
   // never sort, rank, filter the published comparison or calculate a price.
   for(const p of payload.profiles){
@@ -1967,6 +1981,7 @@ export default {
     if (path === US_PATH || path === US_JSON) return usRoute(request,url,RENDER,env.ELECZ_USAGE_INTERNAL_TOKEN);
     if (path === "/data/au" || path.startsWith("/data/au/")) return auDataRoute(request,url,RENDER,ctx,env.ELECZ_USAGE_INTERNAL_TOKEN);
     if ((request.method === "GET" || request.method === "HEAD") && (path === "/sv/elavtal" || path === SWEDISH_CONSUMER_PATH)) return swedishConsumerContracts(request,url,env,RENDER,ctx);
+    if (path === "/sv") return Response.redirect(url.origin+"/sv/"+url.search,301);
     if (request.method === "GET" && path === "/sv/") return swedishHome(url,env,RENDER,ctx);
     if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);
     // Public rolling 24h request counter. Cloudflare credentials stay server-side.

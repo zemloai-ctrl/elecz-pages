@@ -64,7 +64,7 @@ for(const zone of Object.keys(fixtures))test(`${zone}: one HTML fetch contains d
   assert(html.includes(`name="description" content="${answer}"`));
   assert(answer.includes('med moms'));
   const [cities,included,excluded]=geo[zone];
-  const title=`Elpris idag och imorgon i ${zone} – ${cities}`;
+  const title=`Elpris idag och imorgon i ${zone} – ${zone==='SE4'?'Skåne, ':''}${cities}`;
   assert(html.includes(`<title>${title}</title>`)&&html.includes(`<h1>${title}</h1>`));
   assert(answer.startsWith(`I ${cities}`));
   const municipalities=html.split(`<h2>Kommuner i elområde ${zone}</h2><p>`)[1].split('</p>')[0];
@@ -194,6 +194,7 @@ test('all original Worker code is byte-identical outside the approved new route 
   let original=(source.slice(0,start)+source.slice(end)).replace(/\r\n/g,'\n');
   for(const hook of [
     "    if ((request.method === \"GET\" || request.method === \"HEAD\") && (path === \"/sv/elavtal\" || path === SWEDISH_CONSUMER_PATH)) return swedishConsumerContracts(request,url,env,RENDER,ctx);\n",
+    '    if (path === "/sv") return Response.redirect(url.origin+"/sv/"+url.search,301);\n',
     '    if (request.method === "GET" && path === "/sv/") return swedishHome(url,env,RENDER,ctx);\n',
     '    if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);\n',
     '    if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);\n',
@@ -459,6 +460,10 @@ test('Swedish home page shows current prices for all four areas and leads to con
     assert(html.includes('href="/data/se/'+zone.toLowerCase()+'/contracts/">Jämför elavtal i '+zone));
   }
   await m.request('/sv/');assert.equal(m.calls.length,4);
+  const now=html.split('<ul class="now">')[1].split('</ul>')[0];
+  assert.equal((now.match(/<li>/g)||[]).length,4);assert(html.indexOf('<ul class="now">')<html.indexOf('class="hero-ctas"'));
+  const short=await m.request('/sv?utm_source=x');
+  assert.equal(short.status,301);assert.equal(short.headers.get('Location'),'https://elecz.example/sv/?utm_source=x');
 });
 test('Swedish home page stays usable and uncached without prices',async t=>{
   const m=install(t,{env:homeEnv,reply:()=>new Response(null,{status:503})});const r=await m.request('/sv/'),html=await r.text();
@@ -468,7 +473,9 @@ test('Swedish home page stays usable and uncached without prices',async t=>{
 });
 test('Swedish pages keep separate search roles',async t=>{
   const m=install(t);const data=await(await m.request('/data/se/')).text(),area=await(await m.request('/data/se/se3/')).text();
-  assert.match(homeTemplate,/<title>Elpriser idag/);
+  assert.match(homeTemplate,/<title>Elpriser idag[^<]*elpriser just nu/);
+  assert(area.includes('SE3 är elområde 3'));
+  assert((await(await m.request('/data/se/se4/')).text()).includes('hela Skåne ingår'));
   assert.match(data,/<title>Svenska elprisdata/);assert(!/<title>[^<]*idag/i.test(data));
   assert(data.includes('href="/sv/"')&&data.includes('href="/sv/elavtal/"'));
   assert(area.indexOf('class="order" href="/data/se/se3/contracts/"')<area.indexOf('När är elen billigast'));
