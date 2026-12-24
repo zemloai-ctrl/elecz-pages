@@ -219,7 +219,7 @@ for(const pathname of ['/sv/elavtal','/sv/elavtal/'])test(pathname+' renders all
     const cards=section.split('<li>').slice(1);
     assert(cards[2].includes(monthlyNote));
     assert(cards.slice(0,2).every(card=>!card.includes(monthlyNote)));
-    assert(!section.includes('Teckna avtal'));
+    assert(!section.includes('Till elbolaget'));
   }
 });
 test('unavailable and expired offers do not affect other areas',async t=>{
@@ -246,9 +246,14 @@ test('only a verified source order link renders',async t=>{
     d.monthly_offers[0].direct_url='https://unverified.example/';
   }});
   const html=await(await m.request('/sv/elavtal/')).text();
-  assert(html.includes('href="'+link+'" rel="nofollow sponsored noopener">Teckna avtal'));
+  assert(html.includes('href="'+link+'" rel="nofollow sponsored noopener">Till elbolaget<span'));
   assert(!html.includes('unverified.example'));
-  assert.equal((html.match(/>Teckna avtal</g)||[]).length,1);
+  assert.equal((html.match(/>Till elbolaget<span/g)||[]).length,1);
+});
+test('Swedish supplier go links are marked as website clicks',async t=>{
+  const m=install(t,{change:d=>{d.top_fixed_offers[0].go_url='https://elecz.com/go/SE_EPK_32?zone=SE&src=rest';d.best_fixed=structuredClone(d.top_fixed_offers[0]);}});
+  const j=await(await m.request('/data/se/se3/contracts.json')).json();
+  assert.equal(j.profiles[0].order_links.top_fixed_offers[0].order_url,'https://elecz.com/go/SE_EPK_32?zone=SE&src=web');
 });
 test('legal footer links are scoped to Swedish region and contract pages',async t=>{
   const m=install(t);

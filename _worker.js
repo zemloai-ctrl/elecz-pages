@@ -1049,7 +1049,7 @@ async function swedishConsumerContracts(request, url, env, render, ctx) {
 
 function dataShell(title,description,canonical,content,structured,footer="Spot prices exclude VAT, network charges and supplier margin. Source: ENTSO-E; calculations: Elecz.",lang="en",faq=null,swedishComparison=false) {
   const jsonLd=value=>`<script type="application/ld+json">${JSON.stringify(value).replace(/</g,"\\u003c")}</script>`;
-  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="https://elecz.com${canonical}"><style>body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:auto;padding:1rem;color:#14251e;background:#fbfdfb}a{color:#145a3b}h1{font-size:1.6rem}h2{font-size:1.2rem}small{display:block;color:#43584d}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #dce5df}nav{display:flex;gap:1rem;flex-wrap:wrap}.notice{padding:1rem;background:#fff0ce}.summary{border-left:4px solid #20754d;padding-left:1rem}li{margin:.5rem 0}.scroll{overflow:auto}</style></head><body><main>${content}</main><footer><p>${escapeHtml(footer)}</p><nav><a href="/data/">${lang==="sv"?"Elprisdata":"Data"}</a><a href="/sv/">Elecz på svenska</a><a href="/cheapest-hours/">${lang==="sv"?"Billigaste timmarna":"Cheapest hours"}</a><a href="/electricity-price-mcp/">MCP</a>${swedishComparison?SWEDISH_COMPARISON_FOOTER:""}</nav></footer>${jsonLd(structured)}${faq?jsonLd(faq):""}</body></html>`;
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><meta name="description" content="${escapeHtml(description)}"><link rel="canonical" href="https://elecz.com${canonical}"><style>body{font:16px/1.5 system-ui,sans-serif;max-width:70rem;margin:auto;padding:1rem;color:#14251e;background:#fbfdfb}a{color:#145a3b}h1{font-size:1.6rem}h2{font-size:1.2rem}small{display:block;color:#43584d}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #dce5df}nav{display:flex;gap:1rem;flex-wrap:wrap}.notice{padding:1rem;background:#fff0ce}.summary{border-left:4px solid #20754d;padding-left:1rem}li{margin:.5rem 0}.scroll{overflow:auto}.order{display:inline-block;margin:.5rem 0;padding:.55rem 1rem;border-radius:.4rem;background:#145a3b;color:#fff;font-weight:600;text-decoration:none}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}</style></head><body><main>${content}</main><footer><p>${escapeHtml(footer)}</p><nav><a href="/data/">${lang==="sv"?"Elprisdata":"Data"}</a><a href="/sv/">Elecz på svenska</a><a href="/cheapest-hours/">${lang==="sv"?"Billigaste timmarna":"Cheapest hours"}</a><a href="/electricity-price-mcp/">MCP</a>${swedishComparison?SWEDISH_COMPARISON_FOOTER:""}</nav></footer>${jsonLd(structured)}${faq?jsonLd(faq):""}</body></html>`;
 }
 function dataAreaHtml(data,area,now,contracts=null) {
   const market=DATA_MARKETS.find(m=>m.areas.includes(area));
@@ -1143,7 +1143,10 @@ function contractOrder(o){
   let url=null;
   if(typeof o.go_url==='string'){
     try{const u=new URL(o.go_url,'https://elecz.com');
-      if(u.origin==='https://elecz.com'&&/^\/go\/[^/?#]+\/?$/.test(u.pathname)&&!u.username&&!u.password)url=u.href;
+      if(u.origin==='https://elecz.com'&&/^\/go\/[^/?#]+\/?$/.test(u.pathname)&&!u.username&&!u.password){
+        if(u.pathname.startsWith('/go/SE_EPK_'))u.searchParams.set('src','web');
+        url=u.href;
+      }
     }catch{/* Missing or unsafe URLs are not actionable. */}
   }
   if(!url&&o.direct_url_verified===true&&typeof o.direct_url==='string'){
@@ -1182,7 +1185,7 @@ function areaContractSummary(area,comparison){
 function contractOfferHtml(o,link){
   const e=escapeHtml;
   return `<strong>${e(o.provider)} — ${e(o.product_name)}</strong><br>${contractLabel(o)} · <strong>${SWEDISH_INTEGER.format(o.annual_cost_estimate)} kr/år (uppskattat)</strong> · ${monthlyContractCost(o)} · ${SWEDISH_DECIMAL.format(o.price_ore_per_kwh)} öre/kWh`+
-    (link.order_url?` · <a href="${e(link.order_url)}" rel="nofollow sponsored noopener">Teckna avtal</a>`:'')+
+    (link.order_url?`<br><a class="order" href="${e(link.order_url)}" rel="nofollow sponsored noopener">Till elbolaget<span class="vh"> ${e(o.provider)}</span></a>`:'')+
     (link.commercial_disclosure?`<small>${e(link.commercial_disclosure)}</small>`:'');
 }
 function contractHtml(payload,spot,now){
