@@ -187,12 +187,15 @@ test('discoverability lists all published HTML/JSON pages and keeps signal robot
     const text=fs.readFileSync(path.join(root,file),'utf8');for(const z of ['se1','se2','se3','se4'])assert(text.includes('/data/se/'+z+'/'));
   }
 });
-test('all original Worker code is byte-identical outside the approved new route block',()=>{
+test('all original Worker code is byte-identical outside approved routes and EIA licence metadata',()=>{
   const start=source.indexOf('// Only reviewed, published markets');
   const end=source.indexOf('export default {',start);
   assert(start>=0&&end>start);
   let original=(source.slice(0,start)+source.slice(end)).replace(/\r\n/g,'\n');
   for(const hook of [
+    // Only the two exact EIA metadata additions are exempt from the legacy hash.
+    'const US_DATA_LICENSE = "https://www.eia.gov/about/copyrights_reuse.php";\n',
+    '    license:US_DATA_LICENSE,\n',
     "    if ((request.method === \"GET\" || request.method === \"HEAD\") && (path === \"/sv/elavtal\" || path === SWEDISH_CONSUMER_PATH)) return swedishConsumerContracts(request,url,env,RENDER,ctx);\n",
     '    if (path === "/sv") return Response.redirect(url.origin+"/sv/"+url.search,301);\n',
     '    if (request.method === "GET" && path === "/sv/") return swedishHome(url,env,RENDER,ctx);\n',
@@ -479,4 +482,28 @@ test('Swedish pages keep separate search roles',async t=>{
   assert.match(data,/<title>Svenska elprisdata/);assert(!/<title>[^<]*idag/i.test(data));
   assert(data.includes('href="/sv/"')&&data.includes('href="/sv/elavtal/"'));
   assert(area.indexOf('class="order" href="/data/se/se3/contracts/"')<area.indexOf('När är elen billigast'));
+});
+
+
+test('US residential Dataset declares EIA reuse terms in both page and catalogue',async t=>{
+  const mock=install(t);
+  const zones='AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
+  const match=globalThis.caches.default.match;
+  globalThis.caches.default.match=async key=>typeof key==='string'?mock.stored.get(key)?.clone():match(key);
+  mock.stored.set('https://elecz.example/__elecz-cache/us-eia-v3',new Response(JSON.stringify({
+    rows:zones.map(z=>({zone:'US-'+z,name:z,price:15,month:'2026-09'})),dateModified:'2026-12-01',stale:false
+  })));
+  const license='https://www.eia.gov/about/copyrights_reuse.php';
+  const schema=async route=>{
+    const response=await mock.request(route);assert.equal(response.status,200,route);
+    const html=await response.text();
+    return JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+  };
+  const us=(await schema('/data/us/')).find(node=>node['@type']==='Dataset');
+  assert.equal(us.license,license);
+  assert.equal(us.creator.name,'U.S. Energy Information Administration');
+  const catalog=await schema('/data/');
+  assert.equal(catalog.dataset.find(node=>node.url==='https://elecz.com/data/us/').license,license);
+  const json=await(await mock.request('/data/index.json')).json();
+  assert.equal(json.dataset.find(node=>node.url==='https://elecz.com/data/us/').license,license);
 });
