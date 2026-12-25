@@ -669,6 +669,21 @@ test("Australian pages state the conditions of the cheapest ordinary plan",async
   assert.match(await(await mock.request("/data/au/")).text(),/<br><small>Conditions: New &lt;customers&gt; only\./);
 });
 
+test("NSW page leads with plan comparison while other states keep free hours first",async t=>{
+  const mock=install(t,{reply:auFixture});
+  const nsw=await(await mock.request("/data/au/nsw/")).text();
+  assert.match(nsw,/<title>Compare Electricity Plans in Sydney &amp; NSW \| Elecz<\/title>/);
+  assert.match(nsw,/<h1>Compare Electricity Plans in Sydney and NSW<\/h1>/);
+  const at=text=>{const i=nsw.indexOf(text);assert.ok(i>0,text);return i;};
+  assert.ok(at("<h2>Electricity Providers and Plans in Sydney and NSW</h2>")<at("<h2>What is the cheapest electricity plan in Sydney?</h2>"));
+  assert.ok(at("<h2>What is the cheapest electricity plan in Sydney?</h2>")<at("Free Electricity Hours in Sydney and NSW"));
+  assert.doesNotMatch(nsw,/Current Electricity Deals in NSW/);
+  assert.equal(nsw.split("the lowest single-rate estimate Elecz found").length,2);
+  const vic=await(await mock.request("/data/au/vic/")).text();
+  assert.match(vic,/<title>Free Electricity in Victoria \| Electricity Prices &amp; Plans<\/title>/);
+  assert.match(vic,/Current Electricity Deals in Victoria/);
+});
+
 test("Australian pages show the cheapest ordinary and free-hours plan side by side",async t=>{
   const entry=(network,extra)=>({market:"AU_NSW",network,extra_kwh_per_day_needed:extra,
     ordinary:{supplier:"Sumo",name:"Summer <Saver>",annual_cost_aud:1579.3,conditions:["New customers only."],url:"https://sumo.example/"},
