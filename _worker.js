@@ -1558,13 +1558,15 @@ async function auAreaData(slug, origin, render, ctx, token, shared) {
   const interval = spotOk && end > start && Math.abs(start-sourceTime) < 300000;
   const free = (freeRead.data?.offers ?? []).filter(o=>o.market===market && o.free_import_window && Array.isArray(o.availability))
     .map(o=>({...o, order_url:auOrderLink(o,o.order?.url)}));
+  const compared = auCompared(freeRead.data,slug);
   return {
     region, name:area.name, timezone:area.timezone,
     spot:{state:spotOk?"available":"unavailable", price_type:"wholesale_spot", zone:spotZone, source:AU_AEMO,
       price_c_kwh:spotOk?rawSpot.price:null, checked_at:spotRead.checked_at,
       source_age_seconds:spotOk?Math.floor(age):null, source_timestamp:spotOk?new Date(interval?start:sourceTime).toISOString():null,
       price_interval_start:interval?new Date(start).toISOString():null,price_interval_end:interval?new Date(end).toISOString():null},
-    free_hours:{overall_cost_assessed:false,note:AU_FREE_COST_NOTE,
+    ordinary_vs_free_hours:compared,
+    free_hours:{overall_cost_assessed:false,note:compared.length?AU_FREE_COMPARED_NOTE:AU_FREE_COST_NOTE,
       state:freeRead.data?(free.length?"available":"no_verified_offers"):"unavailable",
       checked_at:freeRead.checked_at, source, offers:free, official_offers:auOfficial(freeRead.data,slug)},
     offers:{annual_consumption_kwh:AU_CONSUMPTION, source, networks:area.networks.map(([network,postcode])=>{
@@ -1595,6 +1597,7 @@ function auLink(url, label) {
 }
 
 const AU_FREE_COST_NOTE = "Free hours do not make a plan the cheapest overall. Elecz has not compared the total yearly cost of these plans. Compare the paid rates and the daily supply charge for your own usage.";
+const AU_FREE_COMPARED_NOTE = "Free hours do not make a plan the cheapest overall. See the comparison of the cheapest ordinary and free-hours plans on this page.";
 const AU_WEEK = ["MON","TUE","WED","THU","FRI","SAT","SUN"];
 
 function auDays(days) {
@@ -1671,6 +1674,29 @@ function auFreeHtml(o, timezone) {
     ${auRatesHtml(a.usage_rates)}${auAreaExtrasHtml(a)}</li>`).join("")}</ul>
     <p>${auLink(o.order_url,"Retailer terms and sign-up")} ${o.order?.phone?escapeHtml("Call "+o.order.phone):""} ·
     ${auLink(o.retailer_source_url,"Retailer source")} ${o.retailer_verified_on?`· Verified ${escapeHtml(o.retailer_verified_on)}`:""}</p></article>`;
+}
+
+// The cheapest ordinary and the cheapest free-hours plan of each network, for the same ordinary home.
+function auCompared(data, slug) {
+  const networks=data?.ordinary_vs_free_hours?.networks;
+  return (Array.isArray(networks)?networks:[]).filter(n=>n?.market==="AU_"+slug.toUpperCase() &&
+    [n.ordinary,n.free_hours].every(o=>o && typeof o.supplier==="string" && typeof o.name==="string" && Number.isFinite(o.annual_cost_aud)));
+}
+
+function auComparedHtml(networks) {
+  if(!networks.length) return "";
+  const plan=o=>`<td style="vertical-align:top;width:50%"><strong>${escapeHtml(o.supplier)}</strong><br>${escapeHtml(o.name)}<br><strong>${escapeHtml(auYearCost(o.annual_cost_aud))}/year</strong>
+    ${o.conditions?.length?`<br><small>Condition: ${escapeHtml(o.conditions.join(" "))}</small>`:""}${auLink(o.url,"Retailer website")?`<br>${auLink(o.url,"Retailer website")}`:""}</td>`;
+  return `<section><h2>Ordinary plan or free-hours plan: which is cheaper?</h2>
+    <p>Estimate for an ordinary home using 4,500 kWh a year, including GST. Your own bill depends on your usage.</p>
+    ${networks.map(n=>{
+      const extra=n.extra_kwh_per_day_needed, w=n.free_hours.free_hours_local;
+      const advice=extra===0?"The free-hours plan is not more expensive, even without changing habits.":
+        Number.isFinite(extra)?`The free-hours plan wins if you move about ${Math.ceil(extra*2)/2} kWh more a day to ${w?.start}–${w?.end}, for example laundry, dishwashing or hot water.`:
+        "Moving more use to the free hours does not make the free-hours plan cheaper.";
+      return `<h3>${escapeHtml(n.network)}</h3><table><thead><tr><th>Cheapest ordinary plan</th><th>Cheapest free-hours plan</th></tr></thead>
+        <tbody><tr>${plan(n.ordinary)}${plan(n.free_hours)}</tr></tbody></table><p>${escapeHtml(advice)}</p>`;
+    }).join("")}</section>`;
 }
 
 // Every official offer the source confirms, one table of retailers for each set of usage rates.
@@ -1782,13 +1808,14 @@ function auAreaHtml(data, slug) {
     ${example?`For ${escapeHtml(example.network)} at postcode ${example.postcode}, the lowest single-rate estimate Elecz found is ${escapeHtml(auYearCost(example.offers[0].annual_supply_cost_aud))}/year including GST at 4,500 kWh/year.`:"Current single-rate offers are unavailable for the sampled networks."}</p>
     ${questions.map(([question,answer])=>`<section><h2>${escapeHtml(question)}</h2><p>${escapeHtml(answer)}</p></section>`).join("")}
     <p><a href="/data/au/${slug}.json">JSON data</a> · <a href="/au/compare/">Compare using your own postcode and usage</a></p>
+    ${auComparedHtml(data.ordinary_vs_free_hours)}
     <section><h2>${escapeHtml(city)} Electricity Spot Price Now – AEMO ${escapeHtml(spotRegion)}</h2><p>${price}. ${auLink(spot.source,"AEMO source")} · Retrieved ${auTime(spot.checked_at,timezone)}.</p>
     ${spot.source_timestamp?`<p>Wholesale price ${spot.price_interval_end?"for the five minutes from":"recorded"}: ${auTime(spot.source_timestamp,timezone)}.</p>`:""}
     ${slug==="act"?"<p>ACT is priced in the NSW region of the National Electricity Market (AEMO region NSW1).</p>":""}
     <p>${spot.price_c_kwh<0?"The wholesale spot price is negative. Your total price including network charges, GST and retailer margin may still be positive. Free electricity hours depend on your retail plan.":
       "This wholesale price excludes network charges, GST and retailer margin."}</p></section>
     <section><h2>Free Electricity Hours in ${escapeHtml(city)} and ${escapeHtml(regionLabel)}${schemes.length?` — ${schemes.join(" and ")}`:""}</h2><p>Free electricity hours differ from off-peak electricity times. Check your plan’s local hours, eligibility and usage caps. Free usage applies under the plan conditions. Daily supply charges and usage charges outside the free window still apply.</p>
-    ${free.offers.length?`<p>${AU_FREE_SCHEMES}</p><p><strong>${AU_FREE_COST_NOTE}</strong></p>`:""}
+    ${free.offers.length?`<p>${AU_FREE_SCHEMES}</p><p><strong>${free.note}</strong></p>`:""}
     <p>List retrieved ${auTime(free.checked_at,timezone)}. ${auLink(free.source,"Plan data source")}</p>
     ${free.offers.length?free.offers.map(o=>auFreeHtml(o,timezone)).join(""):`<p>${free.state==="no_verified_offers"?"No verified offers are listed.":"Offer data is currently unavailable."}</p>`}${auOfficialHtml(free.official_offers,regionLabel)}</section>
     <section><h2>Current Electricity Deals in ${escapeHtml(regionLabel)}</h2><p>Electricity deals below show up to three of the lowest estimated annual costs Elecz found for each example postcode, at 4,500 kWh/year. For an address in ${escapeHtml(AU_DATA_AREAS[slug].city)} or elsewhere in ${escapeHtml(name)}, check the retailer’s electricity rates, daily supply charge and eligibility using your own postcode. ${auLink(offers.source,"Plan data source")}</p>
@@ -1811,6 +1838,7 @@ async function auDataRoute(request, url, render, ctx, token) {
     const read=await auFreeRead(url.origin,render,ctx,token);
     const regions=Object.entries(AU_DATA_AREAS).map(([slug,area])=>({
       slug,name:area.name,timezone:area.timezone,
+      ordinary_vs_free_hours:auCompared(read.data,slug),
       official_offers:auOfficial(read.data,slug),
       offers:(read.data?.offers??[]).filter(o=>o.market==="AU_"+slug.toUpperCase() && o.free_import_window && Array.isArray(o.availability))
         .map(o=>({...o,order_url:auOrderLink(o,o.order?.url)})),
@@ -1856,18 +1884,20 @@ async function auDataRoute(request, url, render, ctx, token) {
         "The Solar Sharer and Midday Power Saver offers described here provide up to 24 kWh of free electricity per day during the free hours."+
         (otherCaps.length?` Retailers’ own plans listed here allow ${otherCaps.join(", ")} kWh per day.`:"")+" Check the rules of your plan."],
     ];
+    const costNote=regions.some(r=>r.ordinary_vs_free_hours.length)?AU_FREE_COMPARED_NOTE:AU_FREE_COST_NOTE;
     const faq={"@context":"https://schema.org","@type":"FAQPage",mainEntity:questions.map(([name,text])=>({
       "@type":"Question",name,acceptedAnswer:{"@type":"Answer",text},
     }))};
     const body=`<h1>${escapeHtml(AU_FREE_TITLE)}</h1><p>${escapeHtml(summary)}</p>
       <p>${AU_FREE_SCHEMES}</p>
-      <p><strong>${AU_FREE_COST_NOTE}</strong></p>
+      <p><strong>${costNote}</strong></p>
       <p><a href="${AU_FREE_PATH}.json">JSON data</a></p>
       ${questions.map(([question,answer])=>`<section><h2>${escapeHtml(question)}</h2><p>${escapeHtml(answer)}</p></section>`).join("")}
       ${regions.map(r=>`<section><h2>${escapeHtml(r.name)}</h2><a href="/data/au/${r.slug}/">Local prices and plans</a>
+      ${auComparedHtml(r.ordinary_vs_free_hours).replace(/<(\/?)h3>/g,"<$1h4>").replace(/<(\/?)h2>/g,"<$1h3>")}
       ${r.offers.length?r.offers.map(o=>auFreeHtml(o,r.timezone)).join(""):read.data?"<p>No verified offers in the current dataset.</p>":"<p>Offer data is unavailable.</p>"}${auOfficialHtml(r.official_offers,r.name)}</section>`).join("")}`;
     return new Response(json?JSON.stringify({state:read.data?.state??"unavailable",checked_at:read.checked_at,
-      overall_cost_assessed:false,note:AU_FREE_COST_NOTE,
+      overall_cost_assessed:false,note:costNote,
       source:AU_DATA_ORIGIN+"/signal/free-electricity-hours",regions}):auShell(AU_FREE_TITLE,"Get 3 free hours daily: Solar Sharer in NSW, SE Queensland and SA, Midday Power Saver in Victoria. Free times, 24 kWh limit and retailers, updated daily.",AU_FREE_PATH+"/",body,
       [{"@context":"https://schema.org","@type":"Dataset",name:AU_FREE_TITLE,...AU_DATA_ATTRIBUTION,
         description:"Verified free electricity hours in Australia: Solar Sharer Offer in NSW, South East Queensland and South Australia, and Victoria’s Midday Power Saver, with local times, daily limits and retailers. Updated daily.",

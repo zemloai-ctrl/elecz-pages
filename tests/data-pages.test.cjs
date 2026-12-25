@@ -668,3 +668,34 @@ test("Australian pages state the conditions of the cheapest ordinary plan",async
   assert.match(nsw,/checked for postcode 2000\. Conditions: New &lt;customers&gt; only\./);
   assert.match(await(await mock.request("/data/au/")).text(),/<br><small>Conditions: New &lt;customers&gt; only\./);
 });
+
+test("Australian pages show the cheapest ordinary and free-hours plan side by side",async t=>{
+  const entry=(network,extra)=>({market:"AU_NSW",network,extra_kwh_per_day_needed:extra,
+    ordinary:{supplier:"Sumo",name:"Summer <Saver>",annual_cost_aud:1579.3,conditions:["New customers only."],url:"https://sumo.example/"},
+    free_hours:{supplier:"Powershop",name:"Solar Sharer",annual_cost_aud:2103.24,conditions:[],url:"javascript:alert(1)",
+      free_hours_local:{start:"11:00",end:"14:00"}}});
+  const reply=req=>new URL(req.url).pathname.endsWith("/signal/free-electricity-hours")?
+    Response.json({...AU_FREE,ordinary_vs_free_hours:{state:"available",networks:[entry("Ausgrid",3.9),entry("Endeavour",null),entry("Essential Energy",0)]}}):auFixture(req);
+  const mock=install(t,{reply});
+  const html=await (await mock.request("/data/au/nsw/")).text();
+  assert.match(html,/Ordinary plan or free-hours plan: which is cheaper\?/);
+  assert.match(html,/about AUD 1,570\/year/);
+  assert.match(html,/about AUD 2,100\/year/);
+  assert.match(html,/move about 4 kWh more a day to 11:00–14:00/);
+  assert.match(html,/does not make the free-hours plan cheaper/);
+  assert.match(html,/even without changing habits/);
+  assert.match(html,/Condition: New customers only\./);
+  assert.ok(html.includes("Summer &lt;Saver&gt;") && !html.includes("javascript:alert"));
+  assert.doesNotMatch(html,/has not compared the total yearly cost/);
+  const json=await (await mock.request("/data/au/nsw.json")).json();
+  assert.equal(json.ordinary_vs_free_hours[0].free_hours.annual_cost_aud,2103.24);
+  assert.match(await (await mock.request("/data/au/free-electricity-hours/")).text(),/<h3>Ordinary plan or free-hours plan/);
+  assert.doesNotMatch(await (await mock.request("/data/au/vic/")).text(),/Ordinary plan or free-hours plan/);
+});
+
+test("Without a comparison the pages say that costs are not compared",async t=>{
+  const mock=install(t,{reply:auFixture});
+  const html=await (await mock.request("/data/au/free-electricity-hours/")).text();
+  assert.doesNotMatch(html,/Ordinary plan or free-hours plan/);
+  assert.match(html,/has not compared the total yearly cost/);
+});
