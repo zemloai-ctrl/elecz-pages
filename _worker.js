@@ -762,7 +762,7 @@ const SWEDISH_CLOCK = new Intl.DateTimeFormat("sv-SE",{timeZone:SWEDISH_ZONE,hou
 const SWEDISH_DAY = new Intl.DateTimeFormat("sv-SE",{timeZone:SWEDISH_ZONE,dateStyle:"short"});
 const SWEDISH_DECIMAL = new Intl.NumberFormat("sv-SE",{minimumFractionDigits:2,maximumFractionDigits:2});
 const SWEDISH_INTEGER = new Intl.NumberFormat("sv-SE",{maximumFractionDigits:0});
-const SWEDISH_SPOT_FOOTER = "Spotpriserna visas med 25 % moms och utan moms. Nätavgift och elhandlarens påslag ingår inte. Källa: ENTSO-E. Beräkningar: Elecz.";
+const SWEDISH_SPOT_FOOTER = "Spotpriserna visas med 25 % moms och utan moms. Nätavgift och elhandlarens påslag ingår inte. Källa: ENTSO-E. Beräkningar: Elecz. Alla tider anges i svensk lokal tid (CET/CEST).";
 const SERIES_DEADLINE = "X-Elecz-Series-Deadline";
 // The HTML answer stays short; JSON keeps Core's full ranking unchanged.
 const DATA_CHEAPEST_SHOWN = 12;
@@ -1371,6 +1371,11 @@ async function contractRoute(request,url,zone,render,ctx){
 
 async function dataRoute(request,url,render,ctx) {
   if(!["GET","HEAD"].includes(request.method))return new Response("Method not allowed",{status:405,headers:{Allow:"GET, HEAD"}});
+  // Canonicalize only real Swedish HTML pages; keep JSON and unknown paths unchanged.
+  if(/^\/data\/se\/se[1-4](?:\/contracts)?$/.test(url.pathname)){
+    const target=new URL(url);target.pathname+="/";
+    return Response.redirect(target.toString(),301);
+  }
   const contracts=/^\/data\/se\/(se[1-4])\/contracts(?:\/|\.json)$/.exec(url.pathname);
   if(contracts)return contractRoute(request,url,contracts[1].toUpperCase(),render,ctx);
   const match=/^\/data\/([a-z]{2})\/([a-z0-9-]+)(?:\/|\.json)$/.exec(url.pathname);
