@@ -530,3 +530,74 @@ test('Swedish price pages label the displayed times as Swedish local time',async
     assert((await response.text()).includes('Alla tider anges i svensk lokal tid (CET/CEST).'),path);
   }
 });
+
+const AU_WEEK=["MON","TUE","WED","THU","FRI","SAT","SUN"];
+const AU_RATES={state:"available",above_free_allowance_c_per_kwh_incl_gst:"27.56",demand_charges_apply:false,
+  rates_fixed:false,retailer_says_rates_not_fixed:false,seasons:[
+    {date_ranges:[{start:"11-01",end:"03-31"},{start:"06-01",end:"08-31"}],rates:[
+      {source_label:"SHOULDER",windows:[{days:AU_WEEK,start_local:"11:00",end_local_exclusive:"14:00"}],
+        tiers:[{c_per_kwh_incl_gst:"0.00",up_to_kwh_per_day:24},{c_per_kwh_incl_gst:"27.56",above_kwh_per_day:24}]},
+      {source_label:"PEAK",windows:[{days:AU_WEEK.slice(0,5),start_local:"15:00",end_local_exclusive:"21:00"}],
+        tiers:[{c_per_kwh_incl_gst:"63.72"}]}]},
+    {date_ranges:[{start:"04-01",end:"05-31"}],rates:[
+      {source_label:"<b>",windows:[{days:AU_WEEK,start_local:"14:00",end_local_exclusive:"11:00"}],
+        tiers:[{c_per_kwh_incl_gst:"27.56"}]}]}]};
+
+function auRatesFixture(rates) {
+  return async req=>{
+    const response=auFixture(req);
+    if(!req.url.includes("free-electricity-hours")) return response;
+    const data=structuredClone(await response.json());
+    data.offers[0].availability[0].usage_rates=rates;
+    return Response.json(data);
+  };
+}
+
+test("Australian free-hours pages and JSON carry every paid rate and the cost warning",async t=>{
+  const mock=install(t,{reply:auRatesFixture(AU_RATES)});
+  for(const route of ["/data/au/free-electricity-hours/","/data/au/vic/"]) {
+    const html=await(await mock.request(route)).text();
+    assert.match(html,/0\.00 c\/kWh up to 24 kWh\/day, then 27\.56 c\/kWh above 24 kWh\/day/);
+    assert.match(html,/1 Nov to 31 Mar and 1 Jun to 31 Aug<\/td><td>Mon–Fri 15:00–21:00<\/td><td>63\.72 c\/kWh/);
+    assert.match(html,/These rates are not fixed\. The retailer can change them/);
+    assert.match(html,/Free hours do not make a plan the cheapest overall/);
+  }
+  const national=await(await mock.request("/data/au/free-electricity-hours.json")).json();
+  assert.equal(national.overall_cost_assessed,false);
+  assert.deepEqual(national.regions.find(r=>r.slug==="vic").offers[0].availability[0].usage_rates,AU_RATES);
+  const vic=await(await mock.request("/data/au/vic.json")).json();
+  assert.equal(vic.free_hours.overall_cost_assessed,false);
+  assert.equal(vic.spot.price_type,"wholesale_spot");
+  assert.deepEqual(vic.free_hours.offers[0].availability[0].usage_rates,AU_RATES);
+});
+
+test("Missing Australian paid rates are stated and never estimated",async t=>{
+  for(const rates of [undefined,{state:"incomplete",seasons:[]}]) {
+    const mock=install(t,{reply:auRatesFixture(rates)});
+    const html=await(await mock.request("/data/au/free-electricity-hours/")).text();
+    assert.match(html,/Paid usage rates are not available from Elecz/);
+    assert.doesNotMatch(html,/Usage rate incl\. GST/);
+  }
+});
+
+test("Australian pages show the hourly limit and hide the unfixed notice for fixed rates",async t=>{
+  const rates=structuredClone(AU_RATES);rates.rates_fixed=true;
+  const [free,above]=rates.seasons[0].rates[0].tiers;
+  free.up_to_kwh_per_hour=above.above_kwh_per_hour=8;
+  const mock=install(t,{reply:auRatesFixture(rates)});
+  const html=await(await mock.request("/data/au/free-electricity-hours/")).text();
+  assert.match(html,/up to 24 kWh\/day and 8 kWh in any hour, then 27\.56 c\/kWh above 24 kWh\/day or 8 kWh in any hour/);
+  assert.doesNotMatch(html,/These rates are not fixed/);
+});
+
+test("Australian index and regional pages show the AEMO price interval",async t=>{
+  const start=new Date(Math.floor((START-20000)/1000)*1000), end=new Date(+start+300000);
+  const mock=install(t,{reply:req=>auFixture(req,{price_interval_start:start.toISOString(),price_interval_end:end.toISOString()})});
+  const index=await(await mock.request("/data/au/")).text();
+  assert.equal(index.split("AUD c/kWh<br><small><time datetime=\""+start.toISOString()).length-1,6);
+  const nsw=await(await mock.request("/data/au/nsw.json")).json();
+  assert.equal(nsw.spot.price_interval_start,start.toISOString());
+  assert.equal(nsw.spot.price_interval_end,end.toISOString());
+  assert.equal(nsw.spot.source_timestamp,start.toISOString());
+  assert.match(await(await mock.request("/data/au/nsw/")).text(),/Wholesale price for the five minutes from: <time/);
+});
