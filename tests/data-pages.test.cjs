@@ -601,3 +601,27 @@ test("Australian index and regional pages show the AEMO price interval",async t=
   assert.equal(nsw.spot.source_timestamp,start.toISOString());
   assert.match(await(await mock.request("/data/au/nsw/")).text(),/Wholesale price for the five minutes from: <time/);
 });
+
+test("Australian pages label same-named options, solar feed-in and separate discounts",async t=>{
+  const base=auRatesFixture(AU_RATES);
+  const mock=install(t,{reply:async req=>{
+    const response=await base(req);
+    if(!req.url.includes("free-electricity-hours")) return response;
+    const data=await response.json(), area=data.offers[0].availability[0];
+    data.offers[0].plan_name="4Free";data.offers[0].free_import_window.max_kwh_per_day=32;
+    data.offers[0].availability=[{...area,
+      variant:{number:1,of:2,differs_in:["daily_supply_charge_aud_incl_gst","usage_rates"],source_effective_from:"2026-09-17T00:00:00Z"},
+      solar_feed_in:{state:"available",rates:[{c_per_kwh:"17.00",source_description:"Happy <Hour>",up_to_kwh_per_day:15,
+        windows:[{days:AU_WEEK,start_local:"17:30",end_local_exclusive:"21:30"}]}]},
+      discounts:[{name:"Pay-on-time",terms:"2% when paid on time",type:"CONDITIONAL",included_in_rates:false}]},
+      {...area,solar_feed_in:{state:"not_stated",rates:[]},discounts:[]}];
+    return Response.json(data);
+  }});
+  const html=await(await mock.request("/data/au/free-electricity-hours/")).text();
+  assert.match(html,/Option 1 of 2 with the same name for the same area\. Differs in: daily supply charge, usage rates\. Source version from 2026-09-17\./);
+  assert.match(html,/17\.00 c\/kWh every day 17:30–21:30 up to 15 kWh\/day \(Happy &lt;Hour&gt;\)/);
+  assert.match(html,/Solar feed-in rate is not available in the source data/);
+  assert.match(html,/not included in the rates above:<\/p><ul><li>Pay-on-time: 2% when paid on time/);
+  assert.match(html,/are official schemes with three free hours/);
+  assert.match(html,/Retailers’ own plans listed here allow 32 kWh per day/);
+});

@@ -1626,9 +1626,32 @@ function auRatesHtml(rates) {
     ${rates.demand_charges_apply?"<p>A separate demand charge also applies.</p>":""}`;
 }
 
+const AU_FREE_SCHEMES = "Solar Sharer Offer and Midday Power Saver are official schemes with three free hours and up to 24 kWh a day. Other plans are the retailers’ own offers with their own hours, limits and conditions.";
+const AU_VARIANT_FIELDS = {daily_supply_charge_aud_incl_gst:"daily supply charge",usage_rates:"usage rates",
+  solar_feed_in:"solar feed-in",discounts:"discounts",meter_types:"meter types",source_eligibility:"eligibility"};
+
+// Same-named price options, solar feed-in and discounts. Discounts are never deducted from a price.
+function auAreaExtrasHtml(a) {
+  const v=a.variant, f=a.solar_feed_in, parts=[];
+  if(v) {
+    const differs=(v.differs_in??[]).map(key=>AU_VARIANT_FIELDS[key]).filter(Boolean).join(", ");
+    parts.push(`<p>Option ${escapeHtml(v.number)} of ${escapeHtml(v.of)} with the same name for the same area. ${differs?`Differs in: ${escapeHtml(differs)}.`:"Listed prices are the same."}${v.source_effective_from?` Source version from ${escapeHtml(v.source_effective_from.slice(0,10))}.`:""}</p>`);
+  }
+  if(f?.state==="available") parts.push(`<p>Solar feed-in paid by the retailer (GST as the source states):</p><ul>${f.rates.map(rate=>{
+    const when=(rate.windows??[]).map(w=>`${auDays(w.days)} ${w.start_local}–${w.end_local_exclusive}`).join("; ");
+    const limit=rate.up_to_kwh_per_day!=null?` up to ${rate.up_to_kwh_per_day} kWh/day`:
+      rate.above_kwh_per_day!=null?` above ${rate.above_kwh_per_day} kWh/day`:"";
+    return `<li>${escapeHtml(`${rate.c_per_kwh} c/kWh${when?" "+when:""}${limit}${rate.source_description?` (${rate.source_description})`:""}`)}</li>`;
+  }).join("")}</ul>`);
+  else if(f) parts.push("<p>Solar feed-in rate is not available in the source data.</p>");
+  if(a.discounts?.length) parts.push(`<p>Possible discounts, not included in the rates above:</p><ul>${a.discounts.map(d=>
+    `<li>${escapeHtml(d.name)}: ${escapeHtml(d.terms)}</li>`).join("")}</ul>`);
+  return parts.join("");
+}
+
 function auFreeHtml(o, timezone) {
   const w=o.free_import_window, e=o.eligibility;
-  const days=(w.days??[]).join(", ");
+  const days=auDays(w.days);
   const cap=[w.max_kwh_per_day==null?null:`${w.max_kwh_per_day} kWh/day`,
     w.max_kwh_per_hour==null?null:`${w.max_kwh_per_hour} kWh/hour`].filter(Boolean).join("; ");
   const conditions=[e?.smart_meter_required?"Smart meter required.":null,
@@ -1645,7 +1668,7 @@ function auFreeHtml(o, timezone) {
       return value ? [value.trim()] : [];
     }).map(escapeHtml).join("; ")}
     · Data checked ${auTime(a.data_checked_at,timezone)} · ${(a.source_urls??[]).map(u=>auLink(u,"Plan source")).join(" ")}
-    ${auRatesHtml(a.usage_rates)}</li>`).join("")}</ul>
+    ${auRatesHtml(a.usage_rates)}${auAreaExtrasHtml(a)}</li>`).join("")}</ul>
     <p>${auLink(o.order_url,"Retailer terms and sign-up")} ${o.order?.phone?escapeHtml("Call "+o.order.phone):""} ·
     ${auLink(o.retailer_source_url,"Retailer source")} ${o.retailer_verified_on?`· Verified ${escapeHtml(o.retailer_verified_on)}`:""}</p></article>`;
 }
@@ -1737,7 +1760,7 @@ function auAreaHtml(data, slug) {
     <p>${spot.price_c_kwh<0?"The wholesale spot price is negative. Your total price including network charges, GST and retailer margin may still be positive. Free electricity hours depend on your retail plan.":
       "This wholesale price excludes network charges, GST and retailer margin."}</p></section>
     <section><h2>Free Electricity Hours in ${escapeHtml(city)} and ${escapeHtml(regionLabel)}${schemes.length?` — ${schemes.join(" and ")}`:""}</h2><p>Free electricity hours differ from off-peak electricity times. Check your plan’s local hours, eligibility and usage caps. Free usage applies under the plan conditions. Daily supply charges and usage charges outside the free window still apply.</p>
-    ${free.offers.length?`<p><strong>${AU_FREE_COST_NOTE}</strong></p>`:""}
+    ${free.offers.length?`<p>${AU_FREE_SCHEMES}</p><p><strong>${AU_FREE_COST_NOTE}</strong></p>`:""}
     <p>List retrieved ${auTime(free.checked_at,timezone)}. ${auLink(free.source,"Plan data source")}</p>
     ${free.offers.length?free.offers.map(o=>auFreeHtml(o,timezone)).join(""):`<p>${free.state==="no_verified_offers"?"No verified offers are listed.":"Offer data is currently unavailable."}</p>`}</section>
     <section><h2>Current Electricity Deals in ${escapeHtml(regionLabel)}</h2><p>Electricity deals below show up to three of the lowest estimated annual costs Elecz found for each example postcode, at 4,500 kWh/year. For an address in ${escapeHtml(AU_DATA_AREAS[slug].city)} or elsewhere in ${escapeHtml(name)}, check the retailer’s electricity rates, daily supply charge and eligibility using your own postcode. ${auLink(offers.source,"Plan data source")}</p>
@@ -1774,7 +1797,7 @@ async function auDataRoute(request, url, render, ctx, token) {
     }));
     const summary=schemeRegions.length
       ? schemeRegions.map(([,scheme,region])=>`${scheme} in ${region}`).join("; ") +
-        ". These verified plans offer three free hours and up to 24 kWh per day. Check local times and eligibility below."
+        ". These official schemes offer three free hours and up to 24 kWh per day. Some retailers also have their own free-hours plans with other hours and limits. Check local times and eligibility below."
       : read.data ? "See the current verified free electricity hours by region below."
         : "Verified free electricity hours are temporarily unavailable.";
     const windows = ["nsw","vic","qld","sa"].map(slug=>{
@@ -1788,6 +1811,9 @@ async function auDataRoute(request, url, render, ctx, token) {
     });
     const retailers=[...new Set(regions.flatMap(r=>r.offers)
       .filter(o=>o.plan_name.includes("Solar Sharer")).map(o=>o.retailer).filter(Boolean))].sort();
+    const otherCaps=[...new Set(regions.flatMap(r=>r.offers)
+      .filter(o=>!/Solar Sharer|Midday Power Saver/.test(o.plan_name)).map(o=>o.free_import_window.max_kwh_per_day)
+      .filter(Number.isFinite))].sort((a,b)=>a-b);
     const questions=[
       ["What time is free electricity available in NSW, Victoria, Queensland and South Australia?",
         read.data ? windows.join("; ")+". Check your retailer’s plan and postcode for eligibility." : "Verified hours are temporarily unavailable."],
@@ -1797,12 +1823,14 @@ async function auDataRoute(request, url, render, ctx, token) {
       ["Do I need solar panels to get free electricity hours?",
         "You can get free electricity hours on Solar Sharer and Midday Power Saver without solar panels. These offers require a smart meter."],
       ["What is the daily free electricity limit?",
-        "The Solar Sharer and Midday Power Saver offers described here provide up to 24 kWh of free electricity per day during the free hours. Check the rules of your plan."],
+        "The Solar Sharer and Midday Power Saver offers described here provide up to 24 kWh of free electricity per day during the free hours."+
+        (otherCaps.length?` Retailers’ own plans listed here allow ${otherCaps.join(", ")} kWh per day.`:"")+" Check the rules of your plan."],
     ];
     const faq={"@context":"https://schema.org","@type":"FAQPage",mainEntity:questions.map(([name,text])=>({
       "@type":"Question",name,acceptedAnswer:{"@type":"Answer",text},
     }))};
     const body=`<h1>${escapeHtml(AU_FREE_TITLE)}</h1><p>${escapeHtml(summary)}</p>
+      <p>${AU_FREE_SCHEMES}</p>
       <p><strong>${AU_FREE_COST_NOTE}</strong></p>
       <p><a href="${AU_FREE_PATH}.json">JSON data</a></p>
       ${questions.map(([question,answer])=>`<section><h2>${escapeHtml(question)}</h2><p>${escapeHtml(answer)}</p></section>`).join("")}
