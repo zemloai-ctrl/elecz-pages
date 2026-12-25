@@ -381,7 +381,7 @@ test("Australia FAQ chooses the lowest sampled offer and mirrors visible answers
   const html=await(await mock.request("/data/au/vic/")).text();
   const schema=JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
   const answer=schema.find(s=>s["@type"]==="FAQPage").mainEntity.at(-1).acceptedAnswer.text;
-  assert.match(answer,/Plan 1400 by Example, \$999.00\/year \(Powercor network, 4,500 kWh\/year\)/);
+  assert.match(answer,/Plan 1400 by Example, about AUD 990\/year \(Powercor network, 4,500 kWh\/year\)/);
   assert(html.includes(answer));
   assert(html.includes("postcode 3220"));
 });
@@ -624,4 +624,19 @@ test("Australian pages label same-named options, solar feed-in and separate disc
   assert.match(html,/not included in the rates above:<\/p><ul><li>Pay-on-time: 2% when paid on time/);
   assert.match(html,/are official schemes with three free hours/);
   assert.match(html,/Retailers’ own plans listed here allow 32 kWh per day/);
+});
+
+test("Australian pages state the conditions of the cheapest ordinary plan",async t=>{
+  const mock=install(t,{reply:async req=>{
+    const response=await auFixture(req);
+    if(!req.url.includes("au-data-offers")) return response;
+    const data=await response.json();
+    for(const profile of data.profiles) profile.offers[0].conditions=["New <customers> only."];
+    return Response.json(data);
+  }});
+  const nsw=await(await mock.request("/data/au/nsw/")).text();
+  assert.match(nsw,/Plan 1300<br><small>Conditions: New &lt;customers&gt; only\.<\/small>/);
+  assert.doesNotMatch(nsw,/Plan 1400<br>/);
+  assert.match(nsw,/checked for postcode 2000\. Conditions: New &lt;customers&gt; only\./);
+  assert.match(await(await mock.request("/data/au/")).text(),/<br><small>Conditions: New &lt;customers&gt; only\./);
 });

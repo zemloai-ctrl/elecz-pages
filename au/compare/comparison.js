@@ -7,7 +7,8 @@ const consumption = document.querySelector('#consumption');
 const meter = document.querySelector('#meter-type');
 const distributor = document.querySelector('#distributor');
 const button = document.querySelector('#compare-button');
-const money = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', currencyDisplay: 'code' });
+// A yearly cost is an estimate: rounded down to ten dollars. The order of offers uses the exact figure.
+const yearCost = value => 'About AUD ' + new Intl.NumberFormat('en-AU').format(Math.floor(value / 10) * 10);
 const UNAVAILABLE = 'Australian electricity plan comparison is not yet publicly available.';
 const AU_MARKETS = ['AU_NSW', 'AU_VIC', 'AU_QLD', 'AU_SA', 'AU_ACT', 'AU_TAS'];
 const SHARED = 'This comparison includes plans available across all listed distributor options for your postcode. Selecting your exact distributor may reveal additional or cheaper plans.';
@@ -48,10 +49,15 @@ function offerCard(offer, recommended, shared) {
   if (recommended) card.append(node('p', shared ? 'Lowest estimate in the shared plan set' : 'Lowest estimate in this comparison'));
   card.append(node('h3', offer.supplier));
   card.append(node('p', typeof offer.name === 'string' && offer.name.trim() ? offer.name : 'Plan name not provided'));
-  card.append(node('p', money.format(offer.annual_supply_cost_aud) + ' / year', 'price'));
+  card.append(node('p', yearCost(offer.annual_supply_cost_aud) + ' / year', 'price'));
   card.append(node('p', 'Estimated annual supply cost · includes GST', 'estimate'));
   if (Number.isSafeInteger(offer.variant_count) && offer.variant_count > 1) {
     card.append(node('p', '+' + (offer.variant_count - 1) + ' identical-price plan variants', 'estimate'));
+  }
+  if (Array.isArray(offer.conditions)) {
+    for (const text of offer.conditions) {
+      if (typeof text === 'string' && text.trim()) card.append(node('p', 'Condition: ' + text, 'estimate'));
+    }
   }
   if (typeof offer.go_url === 'string') {
     try {
