@@ -1685,7 +1685,7 @@ function auCompared(data, slug) {
 
 function auComparedHtml(networks) {
   if(!networks.length) return "";
-  const plan=o=>`<td><strong>${escapeHtml(o.supplier)}</strong><br>${escapeHtml(o.name)}<br><strong>${escapeHtml(auYearCost(o.annual_cost_aud))}/year</strong>
+  const plan=o=>`<td style="vertical-align:top;width:50%"><strong>${escapeHtml(o.supplier)}</strong><br>${escapeHtml(o.name)}<br><strong>${escapeHtml(auYearCost(o.annual_cost_aud))}/year</strong>
     ${o.conditions?.length?`<br><small>Condition: ${escapeHtml(o.conditions.join(" "))}</small>`:""}${auLink(o.url,"Retailer website")?`<br>${auLink(o.url,"Retailer website")}`:""}</td>`;
   return `<section><h2>Ordinary plan or free-hours plan: which is cheaper?</h2>
     <p>Estimate for an ordinary home using 4,500 kWh a year, including GST. Your own bill depends on your usage.</p>
