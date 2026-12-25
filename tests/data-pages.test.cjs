@@ -672,7 +672,7 @@ test("Australian pages state the conditions of the cheapest ordinary plan",async
 test("NSW page leads with plan comparison while other states keep free hours first",async t=>{
   const mock=install(t,{reply:auFixture});
   const nsw=await(await mock.request("/data/au/nsw/")).text();
-  assert.match(nsw,/<title>Compare Electricity Plans in Sydney &amp; NSW \| Elecz<\/title>/);
+  assert.match(nsw,/<title>Compare Electricity Plans in Sydney &amp; NSW – Including Free Electricity \| Elecz<\/title>/);
   assert.match(nsw,/<h1>Compare Electricity Plans in Sydney and NSW<\/h1>/);
   const at=text=>{const i=nsw.indexOf(text);assert.ok(i>0,text);return i;};
   assert.ok(at("<h2>Electricity Providers and Plans in Sydney and NSW</h2>")<at("<h2>What is the cheapest electricity plan in Sydney?</h2>"));

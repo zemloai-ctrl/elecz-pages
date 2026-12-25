@@ -1789,7 +1789,7 @@ function auAreaHtml(data, slug) {
   const spotRegion = spot.zone.slice(3) + "1";
   const priceLed = slug === "tas" || slug === "act";
   const plansFirst = slug === "nsw";
-  const title = plansFirst ? "Compare Electricity Plans in Sydney & NSW | Elecz" :
+  const title = plansFirst ? "Compare Electricity Plans in Sydney & NSW – Including Free Electricity | Elecz" :
     priceLed ? `${regionLabel} Electricity Prices Today & Plans` :
     `Free Electricity in ${regionLabel} | Electricity Prices & Plans`;
   const description = plansFirst ?
