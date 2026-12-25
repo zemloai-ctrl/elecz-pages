@@ -156,3 +156,12 @@ test('comparison only renders its own AU redirect and attributes the click to co
     assert.equal(cards(h)[0].children.some(node=>node.tag==='a'),false);
   }
 });
+
+test('offer conditions are shown on the card as text',()=>{
+  const h=harness();const offer={...fixture.offer,conditions:['Available to <b>new</b> customers.','Online sign-up only.']};
+  h.render(available({offers:[offer],recommended:offer}));
+  assert.match(cards(h)[0].textContent,/Condition: Available to <b>new<\/b> customers\./);
+  assert.match(cards(h)[0].textContent,/Condition: Online sign-up only\./);
+  const plain=harness();plain.render(available());
+  assert.doesNotMatch(cards(plain)[0].textContent,/Condition:/);
+});

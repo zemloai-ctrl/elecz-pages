@@ -1673,8 +1673,13 @@ function auFreeHtml(o, timezone) {
     ${auLink(o.retailer_source_url,"Retailer source")} ${o.retailer_verified_on?`· Verified ${escapeHtml(o.retailer_verified_on)}`:""}</p></article>`;
 }
 
+function auConditions(o) {
+  const terms=(Array.isArray(o?.conditions)?o.conditions:[]).filter(text=>typeof text==="string"&&text.trim());
+  return terms.length?`<br><small>Conditions: ${escapeHtml(terms.join(" "))}</small>`:"";
+}
+
 function auNetworkHtml(n, timezone) {
-  const rows=n.offers.map(o=>`<tr><td>${escapeHtml(o.supplier)}</td><td>${escapeHtml(o.name)}</td>
+  const rows=n.offers.map(o=>`<tr><td>${escapeHtml(o.supplier)}</td><td>${escapeHtml(o.name)}${auConditions(o)}</td>
     <td>${escapeHtml(new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(o.annual_supply_cost_aud))}</td>
     <td>${auLink(o.order_url,o.go_link_type==="retailer_website"?"Visit retailer website":"View plan at retailer")||"Online ordering link unavailable"}</td></tr>`).join("");
   return `<section><h3>${escapeHtml(n.network)} · ${escapeHtml(n.postcode)}</h3>
@@ -1721,7 +1726,7 @@ function auQuestions(data, city, region) {
     spot.state==="available" && [`What is the electricity spot price in ${city} right now?`,
       `${spot.price_c_kwh} AUD c/kWh wholesale (AEMO ${spot.zone.slice(3)}1), recorded ${spot.source_timestamp}. Retail charges and GST are separate.`],
     cheapest && [`What is the cheapest electricity plan in ${city}?`,
-      `Cheapest electricity plan in ${city}: ${cheapest.name} by ${cheapest.supplier}, ${auDollars(cheapest.annual_supply_cost_aud)}/year (${cheapest.network} network, 4,500 kWh/year). Lowest single-rate estimate including GST across the listed example postcodes. This offer was checked for postcode ${cheapest.postcode}.`],
+      `Cheapest electricity plan in ${city}: ${cheapest.name} by ${cheapest.supplier}, ${auDollars(cheapest.annual_supply_cost_aud)}/year (${cheapest.network} network, 4,500 kWh/year). Lowest single-rate estimate including GST across the listed example postcodes. This offer was checked for postcode ${cheapest.postcode}.${cheapest.conditions?.length?" Conditions: "+cheapest.conditions.join(" "):""}`],
   ].filter(Boolean);
 }
 
@@ -1858,7 +1863,7 @@ async function auDataRoute(request, url, render, ctx, token) {
       ${regions.map(r=>`<tr><th><a href="/data/au/${r.slug}/">${escapeHtml(r.name)}</a></th>
       <td>${r.spot.price_c_kwh===null?"Unavailable":escapeHtml(r.spot.price_c_kwh)+" AUD c/kWh<br><small>"+auTime(r.spot.source_timestamp,r.timezone)+"</small>"}</td>
       <td>${r.free_offer_count??"Unavailable"}</td>
-      <td>${r.cheapest?escapeHtml(`${r.cheapest.name} by ${r.cheapest.supplier}, ${auDollars(r.cheapest.annual_supply_cost_aud)}/year (${r.cheapest.network}, ${r.cheapest.postcode})`):"Unavailable"}</td></tr>`).join("")}</tbody></table>
+      <td>${r.cheapest?escapeHtml(`${r.cheapest.name} by ${r.cheapest.supplier}, ${auDollars(r.cheapest.annual_supply_cost_aud)}/year (${r.cheapest.network}, ${r.cheapest.postcode})`)+auConditions(r.cheapest):"Unavailable"}</td></tr>`).join("")}</tbody></table>
       <p><a href="/data/au/index.json">Australian dataset catalogue (JSON)</a></p>`,catalog),{headers});
   }
   const data=await auAreaData(slug,url.origin,render,ctx,token);

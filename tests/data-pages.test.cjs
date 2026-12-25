@@ -625,3 +625,18 @@ test("Australian pages label same-named options, solar feed-in and separate disc
   assert.match(html,/are official schemes with three free hours/);
   assert.match(html,/Retailers’ own plans listed here allow 32 kWh per day/);
 });
+
+test("Australian pages state the conditions of the cheapest ordinary plan",async t=>{
+  const mock=install(t,{reply:async req=>{
+    const response=await auFixture(req);
+    if(!req.url.includes("au-data-offers")) return response;
+    const data=await response.json();
+    for(const profile of data.profiles) profile.offers[0].conditions=["New <customers> only."];
+    return Response.json(data);
+  }});
+  const nsw=await(await mock.request("/data/au/nsw/")).text();
+  assert.match(nsw,/Plan 1300<br><small>Conditions: New &lt;customers&gt; only\.<\/small>/);
+  assert.doesNotMatch(nsw,/Plan 1400<br>/);
+  assert.match(nsw,/checked for postcode 2000\. Conditions: New &lt;customers&gt; only\./);
+  assert.match(await(await mock.request("/data/au/")).text(),/<br><small>Conditions: New &lt;customers&gt; only\./);
+});

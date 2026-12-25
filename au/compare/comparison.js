@@ -53,6 +53,11 @@ function offerCard(offer, recommended, shared) {
   if (Number.isSafeInteger(offer.variant_count) && offer.variant_count > 1) {
     card.append(node('p', '+' + (offer.variant_count - 1) + ' identical-price plan variants', 'estimate'));
   }
+  if (Array.isArray(offer.conditions)) {
+    for (const text of offer.conditions) {
+      if (typeof text === 'string' && text.trim()) card.append(node('p', 'Condition: ' + text, 'estimate'));
+    }
+  }
   if (typeof offer.go_url === 'string') {
     try {
       const url = new URL(offer.go_url);
