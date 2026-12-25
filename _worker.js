@@ -1553,13 +1553,17 @@ async function auAreaData(slug, origin, render, ctx, token, shared) {
   const spotOk = rawSpot?.stale === false && rawSpot.fallback === false &&
     rawSpot.currency === "AUD" && rawSpot.unit === "c/kWh" && Number.isFinite(rawSpot.price) &&
     Number.isFinite(rawSpot.age_seconds) && rawSpot.age_seconds >= 0 && spotRead.upstream_age_seconds >= 0 && age >= 0 && age <= AU_SPOT_MAX_AGE;
+  // Core names the five-minute AEMO interval; older Core answers have only the age.
+  const start = Date.parse(rawSpot?.price_interval_start), end = Date.parse(rawSpot?.price_interval_end);
+  const interval = spotOk && end > start && Math.abs(start-sourceTime) < 300000;
   const free = (freeRead.data?.offers ?? []).filter(o=>o.market===market && o.free_import_window && Array.isArray(o.availability))
     .map(o=>({...o, order_url:auOrderLink(o,o.order?.url)}));
   return {
     region, name:area.name, timezone:area.timezone,
     spot:{state:spotOk?"available":"unavailable", price_type:"wholesale_spot", zone:spotZone, source:AU_AEMO,
       price_c_kwh:spotOk?rawSpot.price:null, checked_at:spotRead.checked_at,
-      source_age_seconds:spotOk?Math.floor(age):null, source_timestamp:spotOk?new Date(sourceTime).toISOString():null},
+      source_age_seconds:spotOk?Math.floor(age):null, source_timestamp:spotOk?new Date(interval?start:sourceTime).toISOString():null,
+      price_interval_start:interval?new Date(start).toISOString():null,price_interval_end:interval?new Date(end).toISOString():null},
     free_hours:{overall_cost_assessed:false,note:AU_FREE_COST_NOTE,
       state:freeRead.data?(free.length?"available":"no_verified_offers"):"unavailable",
       checked_at:freeRead.checked_at, source, offers:free},
@@ -1613,12 +1617,12 @@ function auRatesHtml(rates) {
       season.date_ranges.map(d=>`${auMonthDay(d.start)} to ${auMonthDay(d.end)}`).join(" and ");
     const when=rate.windows.map(w=>`${auDays(w.days)} ${w.start_local}–${w.end_local_exclusive}`).join("; ");
     const price=rate.tiers.map(t=>`${t.c_per_kwh_incl_gst} c/kWh`+
-      (t.up_to_kwh_per_day!=null?` up to ${t.up_to_kwh_per_day} kWh/day`:
-        t.above_kwh_per_day!=null?` above ${t.above_kwh_per_day} kWh/day`:"")).join(", then ");
+      (t.up_to_kwh_per_day!=null?` up to ${t.up_to_kwh_per_day} kWh/day`+(t.up_to_kwh_per_hour!=null?` and ${t.up_to_kwh_per_hour} kWh in any hour`:""):
+        t.above_kwh_per_day!=null?` above ${t.above_kwh_per_day} kWh/day`+(t.above_kwh_per_hour!=null?` or ${t.above_kwh_per_hour} kWh in any hour`:""):"")).join(", then ");
     return `<tr><td>${escapeHtml(dates)}</td><td>${escapeHtml(when)}</td><td>${escapeHtml(price)}</td></tr>`;
   })).join("");
   return `<table><thead><tr><th>Dates</th><th>Local time</th><th>Usage rate incl. GST</th></tr></thead><tbody>${rows}</tbody></table>
-    ${rates.retailer_says_rates_not_fixed?"<p>The retailer states that usage rates are not fixed.</p>":""}
+    ${rates.rates_fixed===false||rates.retailer_says_rates_not_fixed?"<p>These rates are not fixed. The retailer can change them under the plan terms.</p>":""}
     ${rates.demand_charges_apply?"<p>A separate demand charge also applies.</p>":""}`;
 }
 
@@ -1728,7 +1732,7 @@ function auAreaHtml(data, slug) {
     ${questions.map(([question,answer])=>`<section><h2>${escapeHtml(question)}</h2><p>${escapeHtml(answer)}</p></section>`).join("")}
     <p><a href="/data/au/${slug}.json">JSON data</a> · <a href="/au/compare/">Compare using your own postcode and usage</a></p>
     <section><h2>${escapeHtml(city)} Electricity Spot Price Now – AEMO ${escapeHtml(spotRegion)}</h2><p>${price}. ${auLink(spot.source,"AEMO source")} · Retrieved ${auTime(spot.checked_at,timezone)}.</p>
-    ${spot.source_timestamp?`<p>Wholesale price recorded: ${auTime(spot.source_timestamp,timezone)}.</p>`:""}
+    ${spot.source_timestamp?`<p>Wholesale price ${spot.price_interval_end?"for the five minutes from":"recorded"}: ${auTime(spot.source_timestamp,timezone)}.</p>`:""}
     ${slug==="act"?"<p>ACT is priced in the NSW region of the National Electricity Market (AEMO region NSW1).</p>":""}
     <p>${spot.price_c_kwh<0?"The wholesale spot price is negative. Your total price including network charges, GST and retailer margin may still be positive. Free electricity hours depend on your retail plan.":
       "This wholesale price excludes network charges, GST and retailer margin."}</p></section>
@@ -1816,7 +1820,7 @@ async function auDataRoute(request, url, render, ctx, token) {
     const shared={free:auFreeRead(url.origin,render,ctx,token),offers:auDataOfferPackage(render, token)};
     const regions=await Promise.all(Object.keys(AU_DATA_AREAS).map(async slug=>{
       const data=await auAreaData(slug,url.origin,render,ctx,token,shared);
-      return {slug,name:data.name,spot:data.spot,free_offer_count:data.free_hours.state==="unavailable"?null:data.free_hours.offers.length,
+      return {slug,name:data.name,timezone:data.timezone,spot:data.spot,free_offer_count:data.free_hours.state==="unavailable"?null:data.free_hours.offers.length,
         cheapest:auCheapest(data)};
     }));
     return new Response(json?JSON.stringify({...catalog,regions}):auShell("Australian electricity data: prices, free hours and plans",
@@ -1824,7 +1828,7 @@ async function auDataRoute(request, url, render, ctx, token) {
       "/data/au/",`<h1>Australian electricity data</h1><p><a href="${AU_FREE_PATH}/">Free electricity hours in Australia</a></p>
       <table><thead><tr><th>Region</th><th>Wholesale spot now</th><th>Verified free-hour plans</th><th>Lowest sampled single-rate offer at 4,500 kWh/year</th></tr></thead><tbody>
       ${regions.map(r=>`<tr><th><a href="/data/au/${r.slug}/">${escapeHtml(r.name)}</a></th>
-      <td>${r.spot.price_c_kwh===null?"Unavailable":escapeHtml(r.spot.price_c_kwh)+" AUD c/kWh"}</td>
+      <td>${r.spot.price_c_kwh===null?"Unavailable":escapeHtml(r.spot.price_c_kwh)+" AUD c/kWh<br><small>"+auTime(r.spot.source_timestamp,r.timezone)+"</small>"}</td>
       <td>${r.free_offer_count??"Unavailable"}</td>
       <td>${r.cheapest?escapeHtml(`${r.cheapest.name} by ${r.cheapest.supplier}, ${auDollars(r.cheapest.annual_supply_cost_aud)}/year (${r.cheapest.network}, ${r.cheapest.postcode})`):"Unavailable"}</td></tr>`).join("")}</tbody></table>
       <p><a href="/data/au/index.json">Australian dataset catalogue (JSON)</a></p>`,catalog),{headers});
