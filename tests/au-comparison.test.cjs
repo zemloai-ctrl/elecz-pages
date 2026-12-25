@@ -37,7 +37,7 @@ function cards(h) { return h.elements['#comparison-result'].children.find(e=>e.c
 
 test('2000/single distributor shows only returned estimate with AUD/GST and no invented rates',()=>{
   const h=harness();h.context.render(available({postcode:'2000',distributor:'Ausgrid',distributors:['Ausgrid']}),{postcode:'2000',consumption:4500});
-  assert.equal(cards(h).length,1);assert.match(h.text(),/AUD\s*1,976\.54/);assert.match(h.text(),/includes GST/);
+  assert.equal(cards(h).length,1);assert.match(h.text(),/AUD\s*1,970/);assert.match(h.text(),/includes GST/);
   assert.doesNotMatch(h.text(),/daily supply charge|usage rate|savings/);
 });
 test('2650/common scope is conspicuous and preserves API notice as text',()=>{
@@ -131,7 +131,7 @@ test('collapsed variants show an additive label without changing price or scope'
   const h=harness();const offer={...fixture.offer,variant_count:11};
   h.render({...shared(),offers:[offer],recommended:offer});
   assert.match(cards(h)[0].textContent,/\+10 identical-price plan variants/);
-  assert.match(cards(h)[0].textContent,/1,976\.54/);
+  assert.match(cards(h)[0].textContent,/1,970/);
   assert.match(h.text(),/This comparison includes plans available across all listed distributor options/);
 });
 for(const count of [undefined,1,0,-1,1.5,true,'11','<img src=x onerror=alert(1)>']) {
@@ -139,7 +139,7 @@ for(const count of [undefined,1,0,-1,1.5,true,'11','<img src=x onerror=alert(1)>
     const h=harness();const offer={...fixture.offer,variant_count:count};
     h.render(available({offers:[offer],recommended:offer}));
     assert.doesNotMatch(cards(h)[0].textContent,/identical-price plan variants/);
-    assert.match(cards(h)[0].textContent,/1,976\.54/);
+    assert.match(cards(h)[0].textContent,/1,970/);
   });
 }
 

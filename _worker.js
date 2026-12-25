@@ -1680,7 +1680,7 @@ function auConditions(o) {
 
 function auNetworkHtml(n, timezone) {
   const rows=n.offers.map(o=>`<tr><td>${escapeHtml(o.supplier)}</td><td>${escapeHtml(o.name)}${auConditions(o)}</td>
-    <td>${escapeHtml(new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(o.annual_supply_cost_aud))}</td>
+    <td>${escapeHtml(auYearCost(o.annual_supply_cost_aud))}</td>
     <td>${auLink(o.order_url,o.go_link_type==="retailer_website"?"Visit retailer website":"View plan at retailer")||"Online ordering link unavailable"}</td></tr>`).join("");
   return `<section><h3>${escapeHtml(n.network)} · ${escapeHtml(n.postcode)}</h3>
     <p>Comparison checked ${auTime(n.checked_at,timezone)}.${n.meter_limitation?" "+escapeHtml(n.meter_limitation):""}</p>
@@ -1707,8 +1707,9 @@ function auCheapest(data) {
   }))).reduce((best, offer)=>!best || offer.annual_supply_cost_aud < best.annual_supply_cost_aud ? offer : best, null);
 }
 
-function auDollars(price) {
-  return new Intl.NumberFormat("en-AU",{style:"currency",currency:"AUD"}).format(price);
+// A yearly cost is an estimate: shown as "about", rounded down to ten dollars. Order and JSON use the exact figure.
+function auYearCost(price) {
+  return "about AUD "+new Intl.NumberFormat("en-AU").format(Math.floor(price/10)*10);
 }
 
 function auQuestions(data, city, region) {
@@ -1726,7 +1727,7 @@ function auQuestions(data, city, region) {
     spot.state==="available" && [`What is the electricity spot price in ${city} right now?`,
       `${spot.price_c_kwh} AUD c/kWh wholesale (AEMO ${spot.zone.slice(3)}1), recorded ${spot.source_timestamp}. Retail charges and GST are separate.`],
     cheapest && [`What is the cheapest electricity plan in ${city}?`,
-      `Cheapest electricity plan in ${city}: ${cheapest.name} by ${cheapest.supplier}, ${auDollars(cheapest.annual_supply_cost_aud)}/year (${cheapest.network} network, 4,500 kWh/year). Lowest single-rate estimate including GST across the listed example postcodes. This offer was checked for postcode ${cheapest.postcode}.${cheapest.conditions?.length?" Conditions: "+cheapest.conditions.join(" "):""}`],
+      `Cheapest electricity plan in ${city}: ${cheapest.name} by ${cheapest.supplier}, ${auYearCost(cheapest.annual_supply_cost_aud)}/year (${cheapest.network} network, 4,500 kWh/year). Lowest single-rate estimate including GST across the listed example postcodes. This offer was checked for postcode ${cheapest.postcode}.${cheapest.conditions?.length?" Conditions: "+cheapest.conditions.join(" "):""}`],
   ].filter(Boolean);
 }
 
@@ -1756,7 +1757,7 @@ function auAreaHtml(data, slug) {
     <p>${freeWindow?`${free.offers.length} verified plans offer free electricity during specified hours. One example is ${escapeHtml(freeWindow.start_local)}–${escapeHtml(freeWindow.end_local_exclusive)} (${escapeHtml(freeWindow.timezone)}), subject to the plan conditions below.`:
       free.state==="no_verified_offers"?"No verified free electricity hours are listed for this area.":"Verified free electricity hours are currently unavailable."}
     Wholesale spot price now: <strong>${price}</strong> (AEMO).
-    ${example?`For ${escapeHtml(example.network)} at postcode ${example.postcode}, the lowest single-rate estimate Elecz found is AUD ${escapeHtml(example.offers[0].annual_supply_cost_aud.toFixed(2))}/year including GST at 4,500 kWh/year.`:"Current single-rate offers are unavailable for the sampled networks."}</p>
+    ${example?`For ${escapeHtml(example.network)} at postcode ${example.postcode}, the lowest single-rate estimate Elecz found is ${escapeHtml(auYearCost(example.offers[0].annual_supply_cost_aud))}/year including GST at 4,500 kWh/year.`:"Current single-rate offers are unavailable for the sampled networks."}</p>
     ${questions.map(([question,answer])=>`<section><h2>${escapeHtml(question)}</h2><p>${escapeHtml(answer)}</p></section>`).join("")}
     <p><a href="/data/au/${slug}.json">JSON data</a> · <a href="/au/compare/">Compare using your own postcode and usage</a></p>
     <section><h2>${escapeHtml(city)} Electricity Spot Price Now – AEMO ${escapeHtml(spotRegion)}</h2><p>${price}. ${auLink(spot.source,"AEMO source")} · Retrieved ${auTime(spot.checked_at,timezone)}.</p>
@@ -1863,7 +1864,7 @@ async function auDataRoute(request, url, render, ctx, token) {
       ${regions.map(r=>`<tr><th><a href="/data/au/${r.slug}/">${escapeHtml(r.name)}</a></th>
       <td>${r.spot.price_c_kwh===null?"Unavailable":escapeHtml(r.spot.price_c_kwh)+" AUD c/kWh<br><small>"+auTime(r.spot.source_timestamp,r.timezone)+"</small>"}</td>
       <td>${r.free_offer_count??"Unavailable"}</td>
-      <td>${r.cheapest?escapeHtml(`${r.cheapest.name} by ${r.cheapest.supplier}, ${auDollars(r.cheapest.annual_supply_cost_aud)}/year (${r.cheapest.network}, ${r.cheapest.postcode})`)+auConditions(r.cheapest):"Unavailable"}</td></tr>`).join("")}</tbody></table>
+      <td>${r.cheapest?escapeHtml(`${r.cheapest.name} by ${r.cheapest.supplier}, ${auYearCost(r.cheapest.annual_supply_cost_aud)}/year (${r.cheapest.network}, ${r.cheapest.postcode})`)+auConditions(r.cheapest):"Unavailable"}</td></tr>`).join("")}</tbody></table>
       <p><a href="/data/au/index.json">Australian dataset catalogue (JSON)</a></p>`,catalog),{headers});
   }
   const data=await auAreaData(slug,url.origin,render,ctx,token);

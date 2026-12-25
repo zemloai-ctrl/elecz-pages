@@ -381,7 +381,7 @@ test("Australia FAQ chooses the lowest sampled offer and mirrors visible answers
   const html=await(await mock.request("/data/au/vic/")).text();
   const schema=JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
   const answer=schema.find(s=>s["@type"]==="FAQPage").mainEntity.at(-1).acceptedAnswer.text;
-  assert.match(answer,/Plan 1400 by Example, \$999.00\/year \(Powercor network, 4,500 kWh\/year\)/);
+  assert.match(answer,/Plan 1400 by Example, about AUD 990\/year \(Powercor network, 4,500 kWh\/year\)/);
   assert(html.includes(answer));
   assert(html.includes("postcode 3220"));
 });
