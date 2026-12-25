@@ -88,7 +88,7 @@ def run(browser,base,width,height,screenshots):
     page.get_by_role('button',name='Check plans').click()
     expect(page.locator('.offer')).to_have_count(1)
     expect(page.locator('.scope')).to_contain_text(SHARED)
-    expect(page.locator('.offer .price')).to_contain_text('About $1,970')
+    expect(page.locator('.offer .price')).to_contain_text('About AUD 1,970')
     expect(page.locator('.offer')).to_contain_text('+10 identical-price plan variants')
     # Explicit test-only marking is screenshot harness code, never site code.
     page.evaluate("""() => { const note=document.createElement('div');note.textContent='SYNTHETIC TEST RESPONSE — NOT A LIVE OFFER';note.style.cssText='padding:12px;background:#17213b;color:white;text-align:center;font:700 14px system-ui';document.body.prepend(note); }""")
