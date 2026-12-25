@@ -1557,10 +1557,11 @@ async function auAreaData(slug, origin, render, ctx, token, shared) {
     .map(o=>({...o, order_url:auOrderLink(o,o.order?.url)}));
   return {
     region, name:area.name, timezone:area.timezone,
-    spot:{state:spotOk?"available":"unavailable", zone:spotZone, source:AU_AEMO,
+    spot:{state:spotOk?"available":"unavailable", price_type:"wholesale_spot", zone:spotZone, source:AU_AEMO,
       price_c_kwh:spotOk?rawSpot.price:null, checked_at:spotRead.checked_at,
       source_age_seconds:spotOk?Math.floor(age):null, source_timestamp:spotOk?new Date(sourceTime).toISOString():null},
-    free_hours:{state:freeRead.data?(free.length?"available":"no_verified_offers"):"unavailable",
+    free_hours:{overall_cost_assessed:false,note:AU_FREE_COST_NOTE,
+      state:freeRead.data?(free.length?"available":"no_verified_offers"):"unavailable",
       checked_at:freeRead.checked_at, source, offers:free},
     offers:{annual_consumption_kwh:AU_CONSUMPTION, source, networks:area.networks.map(([network,postcode])=>{
       const profile = offerPackage?.profiles.find(p=>p.market===market && p.network===network && p.postcode===postcode);
@@ -1589,6 +1590,38 @@ function auLink(url, label) {
   return safe ? `<a href="${escapeHtml(safe.href)}">${escapeHtml(label)}</a>` : "";
 }
 
+const AU_FREE_COST_NOTE = "Free hours do not make a plan the cheapest overall. Elecz has not compared the total yearly cost of these plans. Compare the paid rates and the daily supply charge for your own usage.";
+const AU_WEEK = ["MON","TUE","WED","THU","FRI","SAT","SUN"];
+
+function auDays(days) {
+  const value=(days??[]).join();
+  return value===AU_WEEK.join() ? "every day" : value===AU_WEEK.slice(0,5).join() ? "Mon–Fri" :
+    value===AU_WEEK.slice(5).join() ? "Sat–Sun" : (days??[]).join(", ");
+}
+
+function auMonthDay(value) {
+  const [month,day]=value.split("-").map(Number);
+  return `${day} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][month-1]}`;
+}
+
+// Paid rates come from the plan source. A missing rate is stated and never estimated.
+function auRatesHtml(rates) {
+  if(rates?.state!=="available" || !rates.seasons?.length)
+    return "<p>Paid usage rates are not available from Elecz. Check them with the retailer.</p>";
+  const rows=rates.seasons.flatMap(season=>season.rates.map(rate=>{
+    const dates=rates.seasons.length===1?"All year":
+      season.date_ranges.map(d=>`${auMonthDay(d.start)} to ${auMonthDay(d.end)}`).join(" and ");
+    const when=rate.windows.map(w=>`${auDays(w.days)} ${w.start_local}–${w.end_local_exclusive}`).join("; ");
+    const price=rate.tiers.map(t=>`${t.c_per_kwh_incl_gst} c/kWh`+
+      (t.up_to_kwh_per_day!=null?` up to ${t.up_to_kwh_per_day} kWh/day`:
+        t.above_kwh_per_day!=null?` above ${t.above_kwh_per_day} kWh/day`:"")).join(", then ");
+    return `<tr><td>${escapeHtml(dates)}</td><td>${escapeHtml(when)}</td><td>${escapeHtml(price)}</td></tr>`;
+  })).join("");
+  return `<table><thead><tr><th>Dates</th><th>Local time</th><th>Usage rate incl. GST</th></tr></thead><tbody>${rows}</tbody></table>
+    ${rates.retailer_says_rates_not_fixed?"<p>The retailer states that usage rates are not fixed.</p>":""}
+    ${rates.demand_charges_apply?"<p>A separate demand charge also applies.</p>":""}`;
+}
+
 function auFreeHtml(o, timezone) {
   const w=o.free_import_window, e=o.eligibility;
   const days=(w.days??[]).join(", ");
@@ -1607,7 +1640,8 @@ function auFreeHtml(o, timezone) {
       const value=[item?.information,item?.description].find(text=>typeof text==="string"&&text.trim());
       return value ? [value.trim()] : [];
     }).map(escapeHtml).join("; ")}
-    · Data checked ${auTime(a.data_checked_at,timezone)} · ${(a.source_urls??[]).map(u=>auLink(u,"Plan source")).join(" ")}</li>`).join("")}</ul>
+    · Data checked ${auTime(a.data_checked_at,timezone)} · ${(a.source_urls??[]).map(u=>auLink(u,"Plan source")).join(" ")}
+    ${auRatesHtml(a.usage_rates)}</li>`).join("")}</ul>
     <p>${auLink(o.order_url,"Retailer terms and sign-up")} ${o.order?.phone?escapeHtml("Call "+o.order.phone):""} ·
     ${auLink(o.retailer_source_url,"Retailer source")} ${o.retailer_verified_on?`· Verified ${escapeHtml(o.retailer_verified_on)}`:""}</p></article>`;
 }
@@ -1699,6 +1733,7 @@ function auAreaHtml(data, slug) {
     <p>${spot.price_c_kwh<0?"The wholesale spot price is negative. Your total price including network charges, GST and retailer margin may still be positive. Free electricity hours depend on your retail plan.":
       "This wholesale price excludes network charges, GST and retailer margin."}</p></section>
     <section><h2>Free Electricity Hours in ${escapeHtml(city)} and ${escapeHtml(regionLabel)}${schemes.length?` — ${schemes.join(" and ")}`:""}</h2><p>Free electricity hours differ from off-peak electricity times. Check your plan’s local hours, eligibility and usage caps. Free usage applies under the plan conditions. Daily supply charges and usage charges outside the free window still apply.</p>
+    ${free.offers.length?`<p><strong>${AU_FREE_COST_NOTE}</strong></p>`:""}
     <p>List retrieved ${auTime(free.checked_at,timezone)}. ${auLink(free.source,"Plan data source")}</p>
     ${free.offers.length?free.offers.map(o=>auFreeHtml(o,timezone)).join(""):`<p>${free.state==="no_verified_offers"?"No verified offers are listed.":"Offer data is currently unavailable."}</p>`}</section>
     <section><h2>Current Electricity Deals in ${escapeHtml(regionLabel)}</h2><p>Electricity deals below show up to three of the lowest estimated annual costs Elecz found for each example postcode, at 4,500 kWh/year. For an address in ${escapeHtml(AU_DATA_AREAS[slug].city)} or elsewhere in ${escapeHtml(name)}, check the retailer’s electricity rates, daily supply charge and eligibility using your own postcode. ${auLink(offers.source,"Plan data source")}</p>
@@ -1764,11 +1799,13 @@ async function auDataRoute(request, url, render, ctx, token) {
       "@type":"Question",name,acceptedAnswer:{"@type":"Answer",text},
     }))};
     const body=`<h1>${escapeHtml(AU_FREE_TITLE)}</h1><p>${escapeHtml(summary)}</p>
+      <p><strong>${AU_FREE_COST_NOTE}</strong></p>
       <p><a href="${AU_FREE_PATH}.json">JSON data</a></p>
       ${questions.map(([question,answer])=>`<section><h2>${escapeHtml(question)}</h2><p>${escapeHtml(answer)}</p></section>`).join("")}
       ${regions.map(r=>`<section><h2>${escapeHtml(r.name)}</h2><a href="/data/au/${r.slug}/">Local prices and plans</a>
       ${r.offers.length?r.offers.map(o=>auFreeHtml(o,r.timezone)).join(""):read.data?"<p>No verified offers in the current dataset.</p>":"<p>Offer data is unavailable.</p>"}</section>`).join("")}`;
     return new Response(json?JSON.stringify({state:read.data?.state??"unavailable",checked_at:read.checked_at,
+      overall_cost_assessed:false,note:AU_FREE_COST_NOTE,
       source:AU_DATA_ORIGIN+"/signal/free-electricity-hours",regions}):auShell(AU_FREE_TITLE,"Get 3 free hours daily: Solar Sharer in NSW, SE Queensland and SA, Midday Power Saver in Victoria. Free times, 24 kWh limit and retailers, updated daily.",AU_FREE_PATH+"/",body,
       [{"@context":"https://schema.org","@type":"Dataset",name:AU_FREE_TITLE,...AU_DATA_ATTRIBUTION,
         description:"Verified free electricity hours in Australia: Solar Sharer Offer in NSW, South East Queensland and South Australia, and Victoria’s Midday Power Saver, with local times, daily limits and retailers. Updated daily.",
