@@ -625,3 +625,31 @@ test("Australian pages label same-named options, solar feed-in and separate disc
   assert.match(html,/are official schemes with three free hours/);
   assert.match(html,/Retailers’ own plans listed here allow 32 kWh per day/);
 });
+
+test("Australian pages list every official retailer grouped by price, escaped, with conditions",async t=>{
+  const group={market:"AU_NSW",scheme:"Solar Sharer Offer",networks:["Ausgrid"],usage_rates:AU_RATES,
+    free_import_window:{start_local:"11:00",end_local_exclusive:"14:00",timezone:"Australia/Sydney",days:AU_WEEK,max_kwh_per_day:24},
+    retailers:[{retailer:"Sumo",daily_supply_charge_aud_incl_gst:"1.764070",conditions:["Smart <b>meter</b> needed"],website:"https://sumo.example/"},
+      {retailer:"Dodo",daily_supply_charge_aud_incl_gst:"1.764106",conditions:[],website:"javascript:alert(1)"}]};
+  const reply=req=>{
+    const url=new URL(req.url);
+    if(!url.pathname.endsWith("/signal/free-electricity-hours")) return auFixture(req);
+    return Response.json({...AU_FREE,official_schemes:{state:"available",offers:[group]}});
+  };
+  const mock=install(t,{reply});
+  const html=await (await mock.request("/data/au/free-electricity-hours/")).text();
+  assert.match(html,/All official offers found: Solar Sharer Offer, New South Wales/);
+  assert.match(html,/<a href="https:\/\/sumo\.example\/">Sumo<\/a>/);
+  assert.match(html,/AUD 1\.764106/);
+  assert.ok(html.includes("Smart &lt;b&gt;meter&lt;/b&gt; needed") && !html.includes("javascript:alert"));
+  assert.match(html,/Which retailers offer the Solar Sharer Offer\?<\/h2><p>Dodo, Sumo\./);
+  const nsw=await (await mock.request("/data/au/nsw.json")).json();
+  assert.deepEqual(nsw.free_hours.official_offers,[group]);
+  assert.match(await (await mock.request("/data/au/nsw/")).text(),/2 retailers\. Offers in one table have the same usage rates/);
+  assert.doesNotMatch(await (await mock.request("/data/au/vic/")).text(),/All official offers found/);
+});
+
+test("Pages work with a Core answer that has no official offers yet",async t=>{
+  const mock=install(t,{reply:auFixture});
+  assert.doesNotMatch(await (await mock.request("/data/au/free-electricity-hours/")).text(),/All official offers found/);
+});
