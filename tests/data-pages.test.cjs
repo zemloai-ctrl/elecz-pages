@@ -193,6 +193,7 @@ test('all original Worker code is byte-identical outside approved routes and EIA
   assert(start>=0&&end>start);
   let original=(source.slice(0,start)+source.slice(end)).replace(/\r\n/g,'\n');
   for(const hook of [
+    '    const sellerResponse = hasNoBody && sellerRoute(request,url,RENDER,ctx);\n    if (sellerResponse) return sellerResponse;\n',
     // Only the two exact EIA metadata additions are exempt from the legacy hash.
     'const US_DATA_LICENSE = "https://www.eia.gov/about/copyrights_reuse.php";\n',
     '    license:US_DATA_LICENSE,\n',

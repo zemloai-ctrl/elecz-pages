@@ -2095,6 +2095,422 @@ async function euRoute(request,url,env,ctx,render) {
   }
 }
 
+// Finnish supplier pages. Cache only the anonymous Core payload, never visit labels.
+const FI_SELLERS = {
+  fortum: { name: "Fortum", genitive: "Fortumin", lead: "fixed_24" },
+  "vihrea-alyenergia": { name: "Vihreä Älyenergia", genitive: "Vihreän Älyenergian", lead: "spot" },
+};
+const FI_MODELS = { spot: "Pörssisähkö", fixed_24: "Kiinteä 24 kk" };
+const FI_SOURCES = {
+  google: ["google.fi", "google.com"],
+  bing: ["bing.com"],
+  duckduckgo: ["duckduckgo.com"],
+  ecosia: ["ecosia.org"],
+  yahoo: ["yahoo.com"],
+  chatgpt: ["chatgpt.com", "chat.openai.com"],
+  claude: ["claude.ai"],
+  gemini: ["gemini.google.com"],
+  copilot: ["copilot.microsoft.com"],
+  perplexity: ["perplexity.ai"],
+  grok: ["grok.com"],
+  "meta-ai": ["meta.ai"],
+  facebook: ["facebook.com", "fb.com"],
+  instagram: ["instagram.com"],
+  reddit: ["reddit.com"],
+  x: ["x.com", "t.co", "twitter.com"],
+  youtube: ["youtube.com", "youtu.be"],
+  cheapesthours: ["cheapesthours.com"],
+  botcentrum: ["botcentrum.com"],
+  elecz: ["elecz.com"],
+};
+
+function sellerSource(request) {
+  const tag = new URL(request.url).searchParams.get("utm_source")?.toLowerCase();
+  if (Object.hasOwn(FI_SOURCES, tag)) return tag;
+  try {
+    const host = new URL(request.headers.get("Referer")).hostname;
+    // Prefer specific subdomains such as Gemini over the parent search engine.
+    for (const [source, domains] of Object.entries(FI_SOURCES).reverse()) {
+      if (domains.some((domain) => host === domain || host.endsWith("." + domain))) return source;
+    }
+    return "other";
+  } catch {
+    return "unknown";
+  }
+}
+
+function sellerLink(offer, slug, ref) {
+  const name = escapeHtml(offer.product_name);
+  const target = fiOfferLink(offer.go_url);
+  if (!target) return name;
+  const url = new URL(target);
+  if (
+    url.pathname !== "/go/" + offer.supplier_id ||
+    url.searchParams.get("offer_id") !== offer.elecz_offer_id
+  )
+    return name;
+  url.searchParams.set("page", "fi-" + slug);
+  url.searchParams.set("ref", ref);
+  const ad = offer.is_affiliate !== false;
+  return `<a href="${escapeHtml(url.href)}" rel="${ad ? "sponsored noopener" : "noopener"}">${name}</a>${ad ? " <small>mainoslinkki</small>" : ""}`;
+}
+
+function sellerTable(caption, headers, rows) {
+  if (!rows.length) return "";
+  return `<div class="scroll" tabindex="0" role="region" aria-label="${escapeHtml(caption)}"><table>
+    <caption>${escapeHtml(caption)}</caption><thead><tr>${headers.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(([label, ...cells]) => `<tr><th scope="row">${label}</th>${cells.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody>
+  </table></div>`;
+}
+
+function sellerRank(g) {
+  const { rank, differs_above } = g.seller;
+  if (!rank || !g.supplier_count) return "";
+  // Older payloads lack ordering for differing prices. Qualify if uncertain.
+  const uncertain =
+    differs_above ?? (rank > 1 && g.ranked_offers_differ.some((id) => id !== g.seller.cheapest.supplier_id));
+  return g.unranked_supplier_count || uncertain
+    ? `sijalla ${rank} niiden ${g.supplier_count} myyjän joukossa, joiden hinta voitiin laskea`
+    : `sijalla ${rank}/${g.supplier_count}`;
+}
+
+// One note per table instead of repeating it in every row.
+function sellerRankNote(groups) {
+  const missing = Math.max(0, ...groups.map((g) => g.unranked_supplier_count || 0));
+  const notes = [];
+  if (missing) notes.push(`Sijoituksessa ovat mukana myyjät, joiden hinta voitiin laskea. ${missing === 1 ? "Yksi myyjä" : missing + " myyjää"} jäi pois.`);
+  if (groups.some((g) => g.ranked_offers_differ.length)) notes.push("Osaa hinnoista tarkistetaan, joten sijoitus voi muuttua.");
+  return notes.length ? `<p class="notice">${notes.join(" ")}</p>` : "";
+}
+
+const sellerCompany = (offer) => escapeHtml(String(offer.supplier_name).replace(/\s+(Oy|Oyj|Ab|Oy Ab)$/i, ""));
+
+function sellerCatalogue(data, link, genitive, stale) {
+  const rows = [],
+    restricted = [];
+  for (const o of data.offers) {
+    if (o.audience_restricted) {
+      restricted.push(`<li>${link(o)}</li>`);
+      continue;
+    }
+    const parts = (o.price_periods || []).filter(
+      (p) => fiNumeric(p.amount) && ["PER_KWH", "PER_MONTH"].includes(p.unit),
+    );
+    if (!parts.length) continue;
+    const starts = [...new Set(parts.map((p) => p.valid_from_contract_month || 1))].sort((a, b) => a - b);
+    const periods = starts.map((month) => {
+      const current = parts.filter(
+        (p) =>
+          (p.valid_from_contract_month || 1) <= month &&
+          (!p.valid_until_contract_month || month <= p.valid_until_contract_month),
+      );
+      const end = Math.min(...current.map((p) => p.valid_until_contract_month || Infinity));
+      const when = end !== Infinity ? `${month}–${end} kk` : month > 1 ? `${month}. kuukaudesta` : "";
+      const energy = current.filter((p) => p.unit === "PER_KWH");
+      const rates = energy.map((p) => (p.type === "margin" ? "Pörssihinta + " : "") + FI_NUMBER(p.amount * 100) + " snt/kWh");
+      if (energy.length > 1) rates.push("Hinta riippuu ajankohdasta");
+      for (const p of current) if (p.unit === "PER_MONTH") rates.push((p.amount ? FI_NUMBER(p.amount) : "0") + " €/kk");
+      return (when ? `<strong>${when}</strong><br>` : "") + rates.join("<br>");
+    });
+    let label = link(o);
+    if (o.new_customers_only) label += "<br><span>Vain uusille asiakkaille</span>";
+    if (o.pricing_model === "hybrid") label += "<br><span>Hybridisopimus. Kulutusvaikutus muuttaa hintaa.</span>";
+    if (o.evidence_status === "differs")
+      label += stale ? "<br><span>Hintaa tarkistettiin.</span>" : "<br><span>Hintaa tarkistetaan.</span>";
+    if (o.consumption_min_kwh) label += `<br><span>Vähintään ${FI_KWH.format(o.consumption_min_kwh)} kWh/v</span>`;
+    if (o.consumption_max_kwh) label += `<br><span>Enintään ${FI_KWH.format(o.consumption_max_kwh)} kWh/v</span>`;
+    rows.push([label, periods[0], periods.slice(1).join("<br>") || "—"]);
+  }
+  let body = sellerTable("Hinnat sopimuskaudella", ["Sopimus", "Aluksi", "Sen jälkeen"], rows);
+  if (restricted.length) body += `<h3>Vain rajatulle ryhmälle, esimerkiksi opiskelijoille</h3><ul>${restricted.join("")}</ul>`;
+  for (const name of data.seller_excluded || []) {
+    body += `<p>${escapeHtml(name)} – hintatiedoissa ${stale ? "oli ristiriita, joten hintaa ei näytetty" : "on ristiriita, joten hintaa ei näytetä"}.</p>`;
+  }
+  return body ? `<section id="tarjoukset"><h2>${genitive} sopimusten hinnat</h2>${body}</section>` : "";
+}
+
+function sellerContent(data, ref, stale, date) {
+  const { slug, groups } = data;
+  const { name, genitive, lead } = FI_SELLERS[slug];
+  const models = [lead, lead === "spot" ? "fixed_24" : "spot"];
+  const group = (model, kwh = 5500) =>
+    groups.find((g) => g.group === model && g.annual_consumption_kwh === kwh);
+  const link = (o) => sellerLink(o, slug, ref);
+  const priced = (o) => fiNumeric(o?.year_1_cost_eur);
+  const both = (o) => priced(o) && fiNumeric(o.year_2_cost_eur);
+  const euro = (n) => FI_KWH.format(Math.round(n)) + "\u00a0€";
+  const diff = (g) => Math.round(g.seller.cheapest.year_1_cost_eur) - Math.round(g.cheapest.year_1_cost_eur);
+  const comparable = (g) => priced(g?.seller?.cheapest) && priced(g.cheapest);
+  const primary = group(lead);
+  const catalogue = sellerCatalogue(data, link, genitive, stale);
+  const verb = stale ? "oli" : "on";
+  const contract = (model) => (model === "spot" ? "pörssisähkö" : "kiinteä 24 kuukauden sopimus");
+  let html = stale
+    ? `<aside>Tiedot ovat vanhentuneet. Hinnat tarkistettiin ${date} ja ovat voineet muuttua.</aside>`
+    : "";
+  html += `<h1>${genitive} sähkösopimukset: onko ${name} edullinen?</h1>`;
+  let description = `${genitive} sähkösopimusten hinnat ja ehdot. Tiedot tarkistettiin ${date}.`;
+  if (comparable(primary)) {
+    const own = primary.seller.cheapest,
+      rank = primary.seller.rank;
+    const verdict =
+      stale || !rank
+        ? ""
+        : rank === 1
+          ? " on nyt halvin"
+          : rank <= 3
+            ? " on halvimpien joukossa"
+            : " ei ole nyt halvin";
+    const market = lead === "spot" ? "pörssisähkössä" : "kiinteissä 24 kuukauden sopimuksissa";
+    const basis = `kun kulutus on ${FI_KWH.format(primary.annual_consumption_kwh)} kWh vuodessa`;
+    const gap = diff(primary);
+    const cost = euro(own.year_1_cost_eur);
+    description = `${genitive} ${contract(lead)} ${verb} ${cost} ensimmäisenä vuonna, ${basis}. Vertailun halvin ${verb} ${euro(primary.cheapest.year_1_cost_eur)}.`;
+    html += `<p class="lead">${verdict ? name + verdict + " " + market + ", " + basis + ". " : `Laskelman vuosikulutus ${verb} ${FI_KWH.format(primary.annual_consumption_kwh)} kWh. `}${escapeHtml(own.product_name).replace(/!$/, "")} ${stale ? "maksoi" : "maksaa"} ensimmäisenä vuonna ${cost}.`;
+    if (rank !== 1 && gap > 0)
+      html += ` Halvin vastaava sopimus ${stale ? "maksoi" : "maksaa"} ${euro(primary.cheapest.year_1_cost_eur)}, eli ${euro(gap)} vähemmän.`;
+    const other = group(models[1]);
+    if (comparable(other))
+      html += ` ${genitive} ${contract(models[1])} ${verb} ${euro(other.seller.cheapest.year_1_cost_eur)} ensimmäisenä vuonna, ja halvin vastaava sopimus ${euro(other.cheapest.year_1_cost_eur)}.`;
+    html += "</p>";
+    if (!stale && rank) {
+      html += `<p>${name} on ${lead === "spot" ? "pörssisähkössä" : "kiinteissä 24 kuukauden sopimuksissa"} <strong>${sellerRank(primary)}</strong>.`;
+      const n = primary.unranked_supplier_count;
+      if (n) html += ` Vertailusta jäi pois ${n === 1 ? "yksi myyjä" : n + " myyjää"}.`;
+      if (primary.ranked_offers_differ.length) html += " Osaa hinnoista tarkistetaan, joten sijoitus voi muuttua.";
+      html += "</p>";
+    }
+  }
+  html += `<p>Elecz on riippumaton vertailu, ei ${genitive} oma sivu.</p>
+    <p>Tarkistettu ${date}. Hinnat sisältävät arvonlisäveron. Sähkönsiirto ja sähkövero eivät sisälly hintoihin.</p>`;
+  const compare = '<a href="/fi/sahkosopimukset/">Katso halvimmat sopimukset</a>';
+  const offers = catalogue ? `<a href="#tarjoukset">Katso ${genitive} tarjoukset</a>` : "";
+  html += `<div class="actions">${!stale && primary?.seller?.rank > 0 && primary.seller.rank <= 3 ? offers + compare : compare + offers}</div>
+    <p class="notice">Elecz voi saada palkkion, jos teet sopimuksen linkin kautta. Palkkio ei vaikuta järjestykseen.</p>`;
+
+  let savings = "";
+  for (const model of models) {
+    const rows = [],
+      limits = [],
+      ranked = [];
+    for (const { kwh } of FI_PROFILES) {
+      const g = group(model, kwh);
+      if (!g) continue;
+      if (!comparable(g)) {
+        const eligible = data.offers.filter(
+          (o) =>
+            !o.audience_restricted &&
+            (model === "spot"
+              ? o.pricing_model === "spot"
+              : o.pricing_model === "fixed" && o.duration_months === 24),
+        );
+        if (
+          !g.seller?.cheapest &&
+          eligible.length &&
+          eligible.every(
+            (o) =>
+              (o.consumption_max_kwh != null && kwh > o.consumption_max_kwh) || kwh < o.consumption_min_kwh,
+          )
+        ) {
+          limits.push(
+            `<p>${FI_KWH.format(kwh)} kWh:n vuosikulutus ${stale ? "jäi" : "jää"} ${genitive} ${model === "spot" ? "pörssisopimusten" : "kiinteiden 24 kuukauden sopimusten"} kulutusrajojen ulkopuolelle.</p>`,
+          );
+        }
+        continue;
+      }
+      const cells = [
+        FI_KWH.format(kwh) + " kWh",
+        euro(g.seller.cheapest.year_1_cost_eur),
+        euro(g.cheapest.year_1_cost_eur) +
+          "<br>" +
+          sellerCompany(g.cheapest) +
+          "<br>" +
+          link(g.cheapest),
+        euro(diff(g)),
+      ];
+      if (!stale) {
+        cells.push(g.seller.rank ? `${g.seller.rank}/${g.supplier_count}` : "—");
+        ranked.push(g);
+      }
+      rows.push(cells);
+    }
+    const columns = ["Kulutus/v", name, "Halvin", "Ero"];
+    if (!stale) columns.push("Sija");
+    savings += sellerTable(FI_MODELS[model] + " · ensimmäinen vuosi", columns, rows) + sellerRankNote(ranked) + limits.join("");
+  }
+  if (savings)
+    html += `<section><h2>${stale ? "Paljonko omalla kulutuksellasi saattoi säästää?" : "Paljonko voit säästää omalla kulutuksellasi?"}</h2>${savings}</section>`;
+
+  const spot = group("spot");
+  const years = (o) => [
+    euro(o.year_1_cost_eur),
+    euro(o.year_2_cost_eur),
+    euro(o.year_1_cost_eur + o.year_2_cost_eur),
+  ];
+  const campaigns = [
+    [name, spot?.seller?.cheapest],
+    ["Ensimmäisen vuoden halvin", spot?.cheapest],
+    ["Kahden vuoden halvin", spot?.cheapest_two_years],
+  ].filter(([, o]) => both(o));
+  if (campaigns.length) {
+    const rows = campaigns.map(([label, o], i) => [label + "<br>" + (i ? sellerCompany(o) + "<br>" : "") + link(o), ...years(o)]);
+    const o = campaigns[0][1];
+    const two = spot?.cheapest_two_years;
+    const change = Math.round(o.year_2_cost_eur) - Math.round(o.year_1_cost_eur);
+    html +=
+      `<section><h2>${stale ? "Mitä tarjouksen jälkeen tapahtui?" : "Mitä tapahtuu tarjouksen jälkeen?"}</h2>` +
+      sellerTable("Pörssisähkö · 5 500 kWh/v", ["Sopimus", "Vuosi 1", "Vuosi 2", "Yhteensä"], rows) +
+      `<p>${escapeHtml(o.product_name).replace(/!$/, "")} ${stale ? "maksoi" : "maksaa"} laskelmassa toisena vuonna ${change ? euro(Math.abs(change)) + (change > 0 ? " enemmän" : " vähemmän") : "saman verran"} kuin ensimmäisenä.${both(two) ? ` Kahden vuoden aikana halvin ${verb} ${sellerCompany(two)}, yhteensä ${euro(two.year_1_cost_eur + two.year_2_cost_eur)}.` : ""}</p></section>`;
+  }
+  html += catalogue;
+  const rivals = [],
+    verdicts = [];
+  for (const model of models) {
+    const g = group(model);
+    const own = g?.seller?.cheapest,
+      rival = g?.oomi?.cheapest;
+    if (!priced(own) || !priced(rival)) continue;
+    const less = Math.round(own.year_1_cost_eur) - Math.round(rival.year_1_cost_eur);
+    const where = model === "spot" ? "Pörssisähkössä" : "Kiinteässä 24 kuukauden sopimuksessa";
+    verdicts.push(less ? `${where} halvempi ${verb} ${less > 0 ? "Oomi" : name}, ero ${euro(Math.abs(less))} ensimmäisenä vuonna.` : `${where} hinta ${verb} ensimmäisenä vuonna sama.`);
+    for (const [label, o] of [
+      [name, own],
+      ["Oomi", rival],
+    ]) {
+      rivals.push([
+        FI_MODELS[model] + " · " + label + "<br>" + link(o),
+        euro(o.year_1_cost_eur),
+        both(o) ? euro(o.year_2_cost_eur) : "—",
+      ]);
+    }
+  }
+  if (rivals.length)
+    html +=
+      `<section><h2>${name} vai Oomi?</h2><p>${verdicts.join(" ")}</p>` +
+      sellerTable("5 500 kWh/v", ["Sopimus", "Vuosi 1", "Vuosi 2"], rivals) +
+      "</section>";
+  html += `<section><h2>Näin hinnat on laskettu</h2><p>Elecz vertasi Energiaviraston hintatietoja myyjien omiin tuotekuvauksiin silloin, kun kuvaus oli saatavilla. Jokaiselta myyjältä vertailuun otettiin halvin kaikille avoin valtakunnallinen sopimus kussakin ryhmässä ja kulutusluokassa.</p>`;
+  if (fiNumeric(data.spot_reference?.value))
+    html += `<p>Pörssisähkön laskennassa käytettiin keskihintaa ${FI_NUMBER(data.spot_reference.value * 100)} snt/kWh molemmille vuosille. Se ei ole ennuste. Sähkölämmitteisessä kodissa pörssisähkö voi maksaa enemmän, koska kulutus on suurinta talvella.</p>`;
+  const otherSlug = Object.keys(FI_SELLERS).find((s) => s !== slug);
+  html += `</section><footer><a href="/fi/sahkoyhtiot/${otherSlug}/">${FI_SELLERS[otherSlug].genitive} sähkösopimukset</a> · <a href="/fi/sahkosopimukset/">Vertaa kaikkia sähkösopimuksia</a></footer>`;
+  return { html, description };
+}
+
+function sellerDocument(data, ref) {
+  const { name } = FI_SELLERS[data.slug];
+  const checked = new Date(data.source_checked_at);
+  // Age decides, not the cache layer: a copy from two hours ago is still current.
+  const stale = data.data_status === "stale" || Date.now() - checked.getTime() > 36 * 3600000;
+  const { html, description } = sellerContent(data, ref, stale, FI_DATE.format(checked));
+  const title = name + " sähkösopimus: hinnat ja vertailu | Elecz";
+  const canonical = `https://elecz.com/fi/sahkoyhtiot/${data.slug}/`;
+  const crumbs = [
+    ["Elecz", "https://elecz.com/fi/"],
+    ["Sähkösopimukset", "https://elecz.com/fi/sahkosopimukset/"],
+    [name, canonical],
+  ];
+  const schema = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        name: title,
+        url: canonical,
+        dateModified: new Date(data.computed_at).toISOString(),
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: crumbs.map(([name, item], i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          name,
+          item,
+        })),
+      },
+    ],
+  };
+  return `<!doctype html><html lang="fi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}</title><link rel="canonical" href="${canonical}"><meta name="description" content="${escapeHtml(description)}">
+<meta property="og:title" content="${title}"><meta property="og:description" content="${escapeHtml(description)}">
+<meta property="og:image" content="https://elecz.com/og-image.png"><meta property="og:url" content="${canonical}"><meta property="og:type" content="website"><meta property="og:locale" content="fi_FI">
+<script type="application/ld+json">${JSON.stringify(schema)}</script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5f0;color:#1a1a1a;font:16px/1.6 'DM Sans',system-ui,sans-serif}
+nav{border-bottom:2px solid #deded6;padding:14px 5%;font-size:19px;font-weight:800}a{color:inherit;text-underline-offset:3px}
+nav a,.actions a{text-decoration:none}main{max-width:980px;margin:auto;padding:36px 5%;overflow-wrap:anywhere}
+h1,h2,caption{line-height:1.16;letter-spacing:-.03em}h1{font-size:clamp(2rem,5vw,3.3rem);margin:.35em 0}
+h2{font-size:clamp(1.45rem,3vw,2rem)}.lead{font-size:1.16rem}p{max-width:74ch}section,footer{margin-top:42px;border-top:1px solid #ccc;padding-top:12px}
+.actions{display:flex;flex-wrap:wrap;gap:12px}.actions a,aside{background:white;border:1px solid #ccc;padding:12px 18px;font-weight:700;border-radius:7px}
+.actions a:first-child,aside{background:#f0a020;border-color:#f0a020}.notice,small{font-size:.875rem;color:#555550}
+.scroll{overflow-x:auto;max-width:100%;margin:16px 0;border-radius:9px;border:1px solid #d6d6cc;background:white}
+table{width:100%;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums;overflow-wrap:normal}
+caption{text-align:left;font-size:1.14rem;font-weight:750;padding:16px}thead{background:#eeeee8}
+th,td{min-width:7rem;max-width:21rem;vertical-align:top;padding:12px;border-top:1px solid #deded6}tbody th{min-width:10rem}td a,th a{overflow-wrap:break-word}tbody th small,tbody th span{font-weight:400}
+@media(max-width:600px){main{padding:24px 4%}th,td,tbody th{min-width:0;padding:9px 6px;font-size:.84rem;line-height:1.4;hyphens:auto}td a,th a{overflow-wrap:anywhere}caption{padding:12px 8px}small{font-size:.75rem}}
+</style></head><body><nav><a href="/fi/">⚡ Elecz.com</a></nav><main>${html}</main></body></html>`;
+}
+
+async function sellerPage(request, slug, render, ctx) {
+  const base = new URL("/__elecz-cache/fi-seller-v1/" + slug + "/", request.url).href;
+  const cache = globalThis.caches?.default;
+  const read = async (key) => (await cache?.match(base + key))?.json();
+  const respond = (data) => {
+    if (
+      data?.slug !== slug ||
+      !["fresh", "stale"].includes(data.data_status) ||
+      !Array.isArray(data.groups) ||
+      !Array.isArray(data.offers) ||
+      !(data.offers.length || data.groups.some((g) => g.seller?.cheapest))
+    )
+      throw Error("No seller data");
+    return new Response(sellerDocument(data, sellerSource(request)), {
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" },
+    });
+  };
+  try {
+    const fresh = await read("fresh").catch(() => null);
+    if (fresh) return respond(fresh);
+    const res = await fetch(render + "/signal/suppliers/fi/" + slug, { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) throw Error("Core unavailable");
+    const data = await res.json();
+    const response = respond(data);
+    if (cache) {
+      for (const [key, seconds] of [
+        ["fresh", 3600],
+        ["latest", 172800],
+      ]) {
+        ctx.waitUntil(
+          cache
+            .put(
+              base + key,
+              Response.json(data, { headers: { "Cache-Control": "public, max-age=" + seconds } }),
+            )
+            .catch(() => {}),
+        );
+      }
+    }
+    return response;
+  } catch {
+    try {
+      return respond(await read("latest"));
+    } catch {
+      return new Response("Hintatiedot eivät ole saatavilla. Yritä myöhemmin uudelleen.", {
+        status: 503,
+        headers: { "Retry-After": "300", "X-Robots-Tag": "noindex", "Cache-Control": "no-store" },
+      });
+    }
+  }
+}
+
+function sellerRoute(request, url, render, ctx) {
+  const match = /^\/fi\/sahkoyhtiot\/([^/]+)\/?$/.exec(url.pathname);
+  if (!match || !Object.hasOwn(FI_SELLERS, match[1])) return null;
+  if (!url.pathname.endsWith("/"))
+    return Response.redirect(url.origin + url.pathname + "/" + url.search, 301);
+  return sellerPage(request, match[1], render, ctx);
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -2107,6 +2523,8 @@ export default {
     // stream alongside GET, which otherwise throws:
     // "TypeError: Request with a GET/HEAD method cannot have a body."
     const hasNoBody = request.method === "GET" || request.method === "HEAD";
+    const sellerResponse = hasNoBody && sellerRoute(request,url,RENDER,ctx);
+    if (sellerResponse) return sellerResponse;
     if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);
     if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);
     if (path === "/eu") return Response.redirect(url.origin+"/eu/"+url.search,301);
