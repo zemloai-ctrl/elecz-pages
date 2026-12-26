@@ -43,7 +43,7 @@ async function setup(t, slug) {
     return (await res.text()).replaceAll("\u00a0", " ");
   }
   const lead = data.groups.find(
-    (g) => g.annual_consumption_kwh === 5500 && g.group === (slug === "fortum" ? "fixed_24" : "spot"),
+    (g) => g.annual_consumption_kwh === 5500 && g.group === (["vihrea-alyenergia", "aalto-energia"].includes(slug) ? "spot" : "fixed_24"),
   );
   return { data, store, upstream, get, render, lead };
 }
@@ -175,7 +175,7 @@ for (const slug of slugs) {
 
 test("discovery links and unchanged Finnish comparison outside a single block", () => {
   const html = read("fi/sahkosopimukset/index.html");
-  for (const slug of slugs) {
+  for (const slug of [...slugs, "helen", "oomi", "aalto-energia"]) {
     for (const path of ["llms.txt", "sitemap.xml"]) assert(read(path).includes(root + slug + "/"));
     assert(html.includes("/fi/sahkoyhtiot/" + slug + "/"));
   }
@@ -184,4 +184,73 @@ test("discovery links and unchanged Finnish comparison outside a single block", 
     crypto.createHash("sha256").update(original).digest("hex"),
     "b0095454508ea0a78a363ba261672b34d2fbc2f2882ea8d30e18a054fb636c13",
   );
+});
+
+// Pinned main 425a115 with the footer removed. Both fixtures use legacy oomi.
+const originalPages = {
+  fortum: "93882e6ee0992c2ccbe7eb8e698ae6b07879573df7bcce873b56f1d32b1b3db3",
+  "vihrea-alyenergia": "dbd6e62706cc5caa1358369a744f0f68303ea80b72a31e002f541cf36388addf",
+};
+const allSlugs = [...slugs, "oomi", "helen", "aalto-energia"];
+for (const slug of allSlugs) {
+  test(slug + " footer and response compatibility", async t => {
+    const { get, data, store } = await setup(t, slug);
+    const html = await (await get()).text();
+    const footer = html.match(/<footer>.*?<\/footer>/)[0];
+    for (const other of allSlugs) {
+      assert.equal(footer.includes("/fi/sahkoyhtiot/" + other + "/"), slug !== other);
+    }
+    if (!originalPages[slug]) return;
+    assert.equal(crypto.createHash("sha256").update(html.replace(footer, "")).digest("hex"), originalPages[slug]);
+    for (const g of data.groups) g.rival = { ...g.oomi, name: "Oomi" };
+    store.clear();
+    assert.equal(await (await get()).text(), html);
+  });
+}
+
+// Synthetic products and prices for UI tests only.
+for (const [slug, owner, rival] of [["oomi","Oomi","Helen"],["helen","Helen","Oomi"]]) {
+  test(slug + " fixed lead, named rival and restricted obligation products", async t => {
+    const { render, lead } = await setup(t, slug);
+    const html = await render();
+    assert(html.includes((slug === "oomi" ? "Oomin" : "Helenin") + " sähkösopimukset: onko " + owner + " edullinen?"));
+    assert(html.includes(owner + " Testi 24 kk maksaa"));
+    assert(html.includes(owner + " vai " + rival + "?"));
+    assert(html.includes("halvempi on Helen, ero 55 €"));
+    const [main, restricted] = html.split("<h3>Vain rajatulle");
+    assert(!main.includes("Toimitusvelvollinen"));
+    assert(restricted.includes("Toimitusvelvollinen testituote"));
+    assert(html.includes("sijalla " + lead.seller.rank + "/2"));
+    delete lead.rival;
+    assert.equal((await render()).includes(" vai Oomi?"), slug === "helen");
+    lead.rival = { ...lead.seller, name: rival };
+    assert(!(await render()).includes(" vai " + rival + "?"));
+  });
+}
+
+test("package prices and unresolved hybrid rates", async t => {
+  const {render} = await setup(t, "helen");
+  const rows = (await render()).match(/<tr>.*?<\/tr>/gs);
+  for (const [i,size] of ["XS","S","M","L"].entries()) {
+    const row = rows.find(r => r.includes("Helpposähkö "+size+"<"));
+    assert(row.includes("Pakettihinta. Ylimenevästä käytöstä veloitetaan erikseen."));
+    assert(row.includes((i+1)+" 000 kWh/v") && row.includes((10+5*i)+",00 €/kk"));
+    assert(!row.includes("snt/kWh"));
+  }
+  const hybrid = rows.find(r => r.includes("Testihybridi"));
+  assert(hybrid.includes("Katso energiahinta myyjän sivulta.") && hybrid.includes("3,00 €/kk"));
+  assert(!hybrid.includes("snt/kWh"));
+});
+
+test("Aalto leads on spot without an empty fixed comparison", async t => {
+  const {render} = await setup(t, "aalto-energia");
+  const html = await render();
+  assert(html.includes("Aalto Energia on nyt halvin pörssisähkössä"));
+  assert(html.includes("Aalto Energian sähkösopimukset"));
+  assert(html.includes("Luotsi pörssisähkö maksaa ensimmäisenä vuonna 421 €"));
+  assert(!/kiinteä|kiinteissä|24 kk|undefined|NaN/i.test(html));
+  assert(html.includes("Aalto Energia vai Oomi?") && html.includes("Oomi Aktiivinen"));
+  const actions = html.match(/<div class="actions">(.*?)<\/div>/)[1];
+  assert(actions.startsWith('<a href="#tarjoukset">Katso Aalto Energian tarjoukset</a>'));
+  assert(html.includes("page=fi-aalto-energia"));
 });

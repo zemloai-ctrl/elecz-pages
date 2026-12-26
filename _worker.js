@@ -2097,6 +2097,9 @@ async function euRoute(request,url,env,ctx,render) {
 
 // Finnish supplier pages. Cache only the anonymous Core payload, never visit labels.
 const FI_SELLERS = {
+  "aalto-energia": { name: "Aalto Energia", genitive: "Aalto Energian", lead: "spot" },
+  oomi: { name: "Oomi", genitive: "Oomin", lead: "fixed_24" },
+  helen: { name: "Helen", genitive: "Helenin", lead: "fixed_24" },
   fortum: { name: "Fortum", genitive: "Fortumin", lead: "fixed_24" },
   "vihrea-alyenergia": { name: "Vihreä Älyenergia", genitive: "Vihreän Älyenergian", lead: "spot" },
 };
@@ -2189,14 +2192,20 @@ function sellerCatalogue(data, link, genitive, stale) {
   const rows = [],
     restricted = [];
   for (const o of data.offers) {
-    if (o.audience_restricted) {
+    if (o.audience_restricted || o.product_name.startsWith("Toimitusvelvollinen")) {
       restricted.push(`<li>${link(o)}</li>`);
       continue;
     }
-    const parts = (o.price_periods || []).filter(
+    const priced = (o.price_periods || []).filter(
       (p) => fiNumeric(p.amount) && ["PER_KWH", "PER_MONTH"].includes(p.unit),
     );
-    if (!parts.length) continue;
+    const energy = priced.filter(p => p.type === "energy");
+    const packaged = o.pricing_model === "fixed" && energy.some(p => p.amount === 0);
+    // The null consumption-effect marker accompanies even a known hybrid base rate.
+    const unresolved = o.pricing_model === "hybrid" &&
+      (!energy.length || energy.some(p => p.condition_is_structured === false));
+    const parts = packaged || unresolved ? priced.filter(p => p.type === "fixed_fee" && p.unit === "PER_MONTH") : priced;
+    if (!parts.length && !packaged && !unresolved) continue;
     const starts = [...new Set(parts.map((p) => p.valid_from_contract_month || 1))].sort((a, b) => a - b);
     const periods = starts.map((month) => {
       const current = parts.filter(
@@ -2213,13 +2222,15 @@ function sellerCatalogue(data, link, genitive, stale) {
       return (when ? `<strong>${when}</strong><br>` : "") + rates.join("<br>");
     });
     let label = link(o);
+    if (packaged) label += "<br><span>Pakettihinta. Ylimenevästä käytöstä veloitetaan erikseen.</span>";
+    if (unresolved) label += "<br><span>Katso energiahinta myyjän sivulta.</span>";
     if (o.new_customers_only) label += "<br><span>Vain uusille asiakkaille</span>";
     if (o.pricing_model === "hybrid") label += "<br><span>Hybridisopimus. Kulutusvaikutus muuttaa hintaa.</span>";
     if (o.evidence_status === "differs")
       label += stale ? "<br><span>Hintaa tarkistettiin.</span>" : "<br><span>Hintaa tarkistetaan.</span>";
     if (o.consumption_min_kwh) label += `<br><span>Vähintään ${FI_KWH.format(o.consumption_min_kwh)} kWh/v</span>`;
     if (o.consumption_max_kwh) label += `<br><span>Enintään ${FI_KWH.format(o.consumption_max_kwh)} kWh/v</span>`;
-    rows.push([label, periods[0], periods.slice(1).join("<br>") || "—"]);
+    rows.push([label, periods[0] || "—", periods.slice(1).join("<br>") || "—"]);
   }
   let body = sellerTable("Hinnat sopimuskaudella", ["Sopimus", "Aluksi", "Sen jälkeen"], rows);
   if (restricted.length) body += `<h3>Vain rajatulle ryhmälle, esimerkiksi opiskelijoille</h3><ul>${restricted.join("")}</ul>`;
@@ -2363,19 +2374,24 @@ function sellerContent(data, ref, stale, date) {
       `<p>${escapeHtml(o.product_name).replace(/!$/, "")} ${stale ? "maksoi" : "maksaa"} laskelmassa toisena vuonna ${change ? euro(Math.abs(change)) + (change > 0 ? " enemmän" : " vähemmän") : "saman verran"} kuin ensimmäisenä.${both(two) ? ` Kahden vuoden aikana halvin ${verb} ${sellerCompany(two)}, yhteensä ${euro(two.year_1_cost_eur + two.year_2_cost_eur)}.` : ""}</p></section>`;
   }
   html += catalogue;
+  let rivalName;
   const rivals = [],
     verdicts = [];
   for (const model of models) {
     const g = group(model);
-    const own = g?.seller?.cheapest,
-      rival = g?.oomi?.cheapest;
-    if (!priced(own) || !priced(rival)) continue;
+    // Older cached responses only have Oomi. It cannot be Oomi's own rival.
+    const comparison = g?.rival ?? (slug === "oomi" ? null : g?.oomi);
+    const own = g?.seller?.cheapest, rival = comparison?.cheapest;
+    if (!priced(own) || !priced(rival) || own.supplier_id === rival.supplier_id) continue;
+    const expected = slug === "oomi" ? "Helen" : "Oomi";
+    if (g.rival && comparison.name !== expected) continue;
+    rivalName = escapeHtml(comparison.name || expected);
     const less = Math.round(own.year_1_cost_eur) - Math.round(rival.year_1_cost_eur);
     const where = model === "spot" ? "Pörssisähkössä" : "Kiinteässä 24 kuukauden sopimuksessa";
-    verdicts.push(less ? `${where} halvempi ${verb} ${less > 0 ? "Oomi" : name}, ero ${euro(Math.abs(less))} ensimmäisenä vuonna.` : `${where} hinta ${verb} ensimmäisenä vuonna sama.`);
+    verdicts.push(less ? `${where} halvempi ${verb} ${less > 0 ? rivalName : name}, ero ${euro(Math.abs(less))} ensimmäisenä vuonna.` : `${where} hinta ${verb} ensimmäisenä vuonna sama.`);
     for (const [label, o] of [
       [name, own],
-      ["Oomi", rival],
+      [rivalName, rival],
     ]) {
       rivals.push([
         FI_MODELS[model] + " · " + label + "<br>" + link(o),
@@ -2386,14 +2402,16 @@ function sellerContent(data, ref, stale, date) {
   }
   if (rivals.length)
     html +=
-      `<section><h2>${name} vai Oomi?</h2><p>${verdicts.join(" ")}</p>` +
+      `<section><h2>${name} vai ${rivalName}?</h2><p>${verdicts.join(" ")}</p>` +
       sellerTable("5 500 kWh/v", ["Sopimus", "Vuosi 1", "Vuosi 2"], rivals) +
       "</section>";
   html += `<section><h2>Näin hinnat on laskettu</h2><p>Elecz vertasi Energiaviraston hintatietoja myyjien omiin tuotekuvauksiin silloin, kun kuvaus oli saatavilla. Jokaiselta myyjältä vertailuun otettiin halvin kaikille avoin valtakunnallinen sopimus kussakin ryhmässä ja kulutusluokassa.</p>`;
   if (fiNumeric(data.spot_reference?.value))
     html += `<p>Pörssisähkön laskennassa käytettiin keskihintaa ${FI_NUMBER(data.spot_reference.value * 100)} snt/kWh molemmille vuosille. Se ei ole ennuste. Sähkölämmitteisessä kodissa pörssisähkö voi maksaa enemmän, koska kulutus on suurinta talvella.</p>`;
-  const otherSlug = Object.keys(FI_SELLERS).find((s) => s !== slug);
-  html += `</section><footer><a href="/fi/sahkoyhtiot/${otherSlug}/">${FI_SELLERS[otherSlug].genitive} sähkösopimukset</a> · <a href="/fi/sahkosopimukset/">Vertaa kaikkia sähkösopimuksia</a></footer>`;
+  const others = Object.entries(FI_SELLERS)
+    .filter(([key]) => key !== slug)
+    .map(([key, seller]) => `<a href="/fi/sahkoyhtiot/${key}/">${seller.genitive} sähkösopimukset</a>`);
+  html += `</section><footer>${others.join(" · ")} · <a href="/fi/sahkosopimukset/">Vertaa kaikkia sähkösopimuksia</a></footer>`;
   return { html, description };
 }
 

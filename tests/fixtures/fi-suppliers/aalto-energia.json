@@ -1,0 +1,207 @@
+{
+  "supplier_id": "FI_EV_db43ca7b4de22287",
+  "slug": "aalto-energia",
+  "snapshot_id": 234,
+  "source_checked_at": "2026-12-26T04:52:37.408109+00:00",
+  "computed_at": "2026-12-26T06:52:37.408109+00:00",
+  "data_status": "fresh",
+  "spot_reference": {
+    "index_code": "FI_DAY_AHEAD",
+    "value": 0.0723978223,
+    "unit": "PER_KWH",
+    "period_start": "2025-12-25T06:52:37.408109+00:00",
+    "period_end": "2026-12-25T06:52:37.408109+00:00"
+  },
+  "excluded_offer_count": 3,
+  "offers": [
+    {
+      "supplier_id": "FI_EV_db43ca7b4de22287",
+      "supplier_name": "Aalto energia Oyj",
+      "product_name": "Luotsi pörssisähkö",
+      "elecz_offer_id": "194c685f-2c44-4609-a21a-cba711208c36",
+      "evidence_status": "corrected",
+      "is_affiliate": true,
+      "go_url": "https://elecz.com/go/FI_EV_db43ca7b4de22287?zone=FI&offer_id=194c685f-2c44-4609-a21a-cba711208c36&src=web&page=fi-aalto-energia",
+      "pricing_model": "spot",
+      "audience_restricted": false,
+      "price_periods": [
+        {
+          "type": "fixed_fee",
+          "unit": "PER_MONTH",
+          "amount": 0,
+          "valid_from_contract_month": 1,
+          "valid_until_contract_month": 12
+        },
+        {
+          "type": "fixed_fee",
+          "unit": "PER_MONTH",
+          "amount": 5.95,
+          "valid_from_contract_month": 13,
+          "valid_until_contract_month": null
+        },
+        {
+          "type": "margin",
+          "unit": "PER_KWH",
+          "amount": 0.0041,
+          "valid_from_contract_month": 1,
+          "valid_until_contract_month": 12
+        },
+        {
+          "type": "margin",
+          "unit": "PER_KWH",
+          "amount": 0.0099,
+          "valid_from_contract_month": 13,
+          "valid_until_contract_month": null
+        }
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "annual_consumption_kwh": 5500,
+      "group": "spot",
+      "rank_status": "partial",
+      "supplier_count": 31,
+      "ranked_offers_differ": [
+        "FI_EV_c65c2826cc69b171",
+        "FI_EV_c59b9ce1b3374d1e"
+      ],
+      "cheapest": {
+        "supplier_id": "FI_EV_db43ca7b4de22287",
+        "supplier_name": "Aalto energia Oyj",
+        "product_name": "Luotsi pörssisähkö",
+        "elecz_offer_id": "194c685f-2c44-4609-a21a-cba711208c36",
+        "evidence_status": "corrected",
+        "is_affiliate": true,
+        "year_1_cost_eur": 420.73802265,
+        "year_2_cost_eur": 524.03802265,
+        "go_url": "https://elecz.com/go/FI_EV_db43ca7b4de22287?zone=FI&offer_id=194c685f-2c44-4609-a21a-cba711208c36&src=web&page=fi-aalto-energia"
+      },
+      "cheapest_two_years": {
+        "supplier_id": "FI_EV_ac03730c86c0d827",
+        "supplier_name": "Eletra energy Oy",
+        "product_name": "NettiSpotti: 12 kk hintatakuu!",
+        "elecz_offer_id": "e04f80df-4eb9-49d0-93a6-cf3631802821",
+        "evidence_status": "not_checked",
+        "is_affiliate": false,
+        "total_cost_eur": 872.9760452999999,
+        "year_1_cost_eur": 436.48802264999995,
+        "year_2_cost_eur": 436.48802264999995,
+        "go_url": "https://elecz.com/go/FI_EV_ac03730c86c0d827?zone=FI&offer_id=e04f80df-4eb9-49d0-93a6-cf3631802821&src=web&page=fi-aalto-energia"
+      },
+      "unranked_supplier_count": 0,
+      "unranked_offer_count": 4,
+      "seller": {
+        "rank": 1,
+        "cheapest": {
+          "supplier_id": "FI_EV_db43ca7b4de22287",
+          "supplier_name": "Aalto energia Oyj",
+          "product_name": "Luotsi pörssisähkö",
+          "elecz_offer_id": "194c685f-2c44-4609-a21a-cba711208c36",
+          "evidence_status": "corrected",
+          "is_affiliate": true,
+          "year_1_cost_eur": 420.73802265,
+          "year_2_cost_eur": 524.03802265,
+          "go_url": "https://elecz.com/go/FI_EV_db43ca7b4de22287?zone=FI&offer_id=194c685f-2c44-4609-a21a-cba711208c36&src=web&page=fi-aalto-energia"
+        },
+        "differs_above": false
+      },
+      "oomi": {
+        "rank": 16,
+        "cheapest": {
+          "supplier_id": "FI_EV_3282339c8f7ce414",
+          "supplier_name": "Oomi Oy",
+          "product_name": "Oomi Aktiivinen",
+          "elecz_offer_id": "1c8afc6b-eaea-4799-941b-9d29ee455271",
+          "evidence_status": "not_checked",
+          "is_affiliate": true,
+          "year_1_cost_eur": 470.86802265,
+          "year_2_cost_eur": 490.70802265,
+          "go_url": "https://elecz.com/go/FI_EV_3282339c8f7ce414?zone=FI&offer_id=1c8afc6b-eaea-4799-941b-9d29ee455271&src=web&page=fi-aalto-energia"
+        }
+      },
+      "rival": {
+        "rank": 16,
+        "cheapest": {
+          "supplier_id": "FI_EV_3282339c8f7ce414",
+          "supplier_name": "Oomi Oy",
+          "product_name": "Oomi Aktiivinen",
+          "elecz_offer_id": "1c8afc6b-eaea-4799-941b-9d29ee455271",
+          "evidence_status": "not_checked",
+          "is_affiliate": true,
+          "year_1_cost_eur": 470.86802265,
+          "year_2_cost_eur": 490.70802265,
+          "go_url": "https://elecz.com/go/FI_EV_3282339c8f7ce414?zone=FI&offer_id=1c8afc6b-eaea-4799-941b-9d29ee455271&src=web&page=fi-aalto-energia"
+        },
+        "name": "Oomi"
+      }
+    },
+    {
+      "annual_consumption_kwh": 5500,
+      "group": "fixed_24",
+      "rank_status": "partial",
+      "supplier_count": 20,
+      "ranked_offers_differ": [],
+      "cheapest": {
+        "supplier_id": "FI_EV_1ba2b8102c8a353f",
+        "supplier_name": "Turku Energia Oy",
+        "product_name": "Louna Lähi 24kk + perusmaksu 0€/4kk",
+        "elecz_offer_id": "4f27c8fc-18de-4889-b079-6693e092f3c6",
+        "evidence_status": "matches",
+        "is_affiliate": false,
+        "year_1_cost_eur": 579.75,
+        "year_2_cost_eur": 603.1500000000001,
+        "go_url": "https://elecz.com/go/FI_EV_1ba2b8102c8a353f?zone=FI&offer_id=4f27c8fc-18de-4889-b079-6693e092f3c6&src=web&page=fi-aalto-energia"
+      },
+      "cheapest_two_years": {
+        "supplier_id": "FI_EV_1ba2b8102c8a353f",
+        "supplier_name": "Turku Energia Oy",
+        "product_name": "Louna Lähi 24kk + perusmaksu 0€/4kk",
+        "elecz_offer_id": "4f27c8fc-18de-4889-b079-6693e092f3c6",
+        "evidence_status": "matches",
+        "is_affiliate": false,
+        "total_cost_eur": 1182.9,
+        "year_1_cost_eur": 579.75,
+        "year_2_cost_eur": 603.1500000000001,
+        "go_url": "https://elecz.com/go/FI_EV_1ba2b8102c8a353f?zone=FI&offer_id=4f27c8fc-18de-4889-b079-6693e092f3c6&src=web&page=fi-aalto-energia"
+      },
+      "unranked_supplier_count": 1,
+      "unranked_offer_count": 15,
+      "seller": {
+        "rank": null,
+        "cheapest": null,
+        "differs_above": false
+      },
+      "oomi": {
+        "rank": 7,
+        "cheapest": {
+          "supplier_id": "FI_EV_3282339c8f7ce414",
+          "supplier_name": "Oomi Oy",
+          "product_name": "Oomi Kiinteä 24 kk",
+          "elecz_offer_id": "8f3b874a-ac4a-4e58-b849-0503ae59397c",
+          "evidence_status": "not_checked",
+          "is_affiliate": true,
+          "year_1_cost_eur": 608.45,
+          "year_2_cost_eur": 620.25,
+          "go_url": "https://elecz.com/go/FI_EV_3282339c8f7ce414?zone=FI&offer_id=8f3b874a-ac4a-4e58-b849-0503ae59397c&src=web&page=fi-aalto-energia"
+        }
+      },
+      "rival": {
+        "rank": 7,
+        "cheapest": {
+          "supplier_id": "FI_EV_3282339c8f7ce414",
+          "supplier_name": "Oomi Oy",
+          "product_name": "Oomi Kiinteä 24 kk",
+          "elecz_offer_id": "8f3b874a-ac4a-4e58-b849-0503ae59397c",
+          "evidence_status": "not_checked",
+          "is_affiliate": true,
+          "year_1_cost_eur": 608.45,
+          "year_2_cost_eur": 620.25,
+          "go_url": "https://elecz.com/go/FI_EV_3282339c8f7ce414?zone=FI&offer_id=8f3b874a-ac4a-4e58-b849-0503ae59397c&src=web&page=fi-aalto-energia"
+        },
+        "name": "Oomi"
+      }
+    }
+  ],
+  "seller_excluded": []
+}
