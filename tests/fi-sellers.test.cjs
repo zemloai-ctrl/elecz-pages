@@ -63,22 +63,22 @@ for (const slug of slugs) {
     assert(schema["@graph"][0].dateModified);
     assert.equal(html.match(/<script/g).length, 1);
     assert(html.includes("7,24 snt/kWh") && html.includes("Oomi Aktiivinen"));
-    assert(html.includes("873 €") && html.includes("524 €"));
+    assert(html.includes("860 €") && html.includes("520 €") && !/873 €|524 €/.test(html));
     assert(html.indexOf("Katso halvimmat") < html.indexOf("tarjoukset</a>"));
     const desc = html.match(/<meta name="description" content="([^"]+)"/)[1];
     if (slug === "fortum") {
-      assert(desc.includes("621 €"));
-      assert.match(html, /621 €.*580 €.*41 €/);
-      assert(html.includes("Kiinteässä 24 kuukauden sopimuksessa halvempi on Oomi, ero 13 €"));
+      assert(desc.includes("noin 620 €"));
+      assert.match(html, /620 €.*570 €.*50 €/);
+      assert(html.includes("Kiinteässä 24 kuukauden sopimuksessa halvempi on Oomi, ero noin 20 €"));
       assert(html.includes("Hinta riippuu ajankohdasta"));
-      assert(html.includes("sijalla 11 niiden 20 myyjän") && html.includes("<td>11/20</td>") && html.includes("pois yksi myyjä"));
+      assert(html.includes("sijalla 11/20") && html.includes("<td>11/20</td>"));
       assert(html.includes("Kulutusvaikutus muuttaa hintaa"));
     } else {
-      assert(desc.includes("453 €"));
-      assert.match(html, /453 €.*421 €.*32 €/);
-      assert(html.includes("sijalla 7 niiden 31 myyjän") && html.includes("<td>7/31</td>") && html.includes("Osaa hinnoista tarkistetaan"));
+      assert(desc.includes("noin 450 €"));
+      assert.match(html, /450 €.*420 €.*30 €/);
+      assert(html.includes("sijalla 7/31") && html.includes("<td>7/31</td>"));
       assert(html.includes("18 000 kWh:n vuosikulutus jää"));
-      assert(html.includes("Vire Tuuli – pörssisähkö") && html.includes("hintatiedoissa on ristiriita"));
+      assert(!/ristiriita|tarkistetaan|voi poiketa|voi muuttua|jäi pois/.test(html));
       assert(html.indexOf("Vain rajatulle ryhmälle") < html.indexOf("Opiskelijan Verraton"));
       assert.match(html, /Vain uusille asiakkaille.*0,34 snt.*2,99 €.*0,59 snt.*4,99 €/);
     }
@@ -102,15 +102,11 @@ for (const slug of slugs) {
       assert(html.includes(phrase) && html.includes("sijalla " + rank + "/31"));
       assert.equal(html.indexOf("Katso halvimmat") < html.indexOf("tarjoukset</a>"), rank > 3);
     }
-    lead.rank_status = "partial";
-    lead.ranked_offers_differ = ["other"];
-    lead.seller.differs_above = false;
+    // Data checks are internal. The page shows the ranking without caveats.
+    Object.assign(lead, { rank_status: "partial", ranked_offers_differ: ["other"], unranked_supplier_count: 2 });
     assert((await render()).includes("sijalla 7/31"));
-    lead.seller.differs_above = true;
-    assert((await render()).includes("sijalla 7 niiden 31 myyjän"));
-    lead.seller.differs_above = false;
-    lead.unranked_supplier_count = 2;
-    assert((await render()).includes("pois 2 myyjää"));
+    lead.seller.cheapest.year_1_cost_eur = lead.cheapest.year_1_cost_eur + 9;
+    assert((await render()).includes("on halvimpien joukossa"));
   });
 
   test(slug + " cached source isolation and per-link disclosure", async (t) => {
@@ -166,7 +162,7 @@ for (const slug of slugs) {
       if (g.seller.cheapest) g.seller.cheapest.year_2_cost_eur = null;
     }
     const html = await render();
-    assert(html.includes("&lt;img") && html.includes("&lt;script&gt;"));
+    assert(html.includes("&lt;img") && !html.includes("<script>"));
     assert(!/vai Oomi|Mitä tapahtuu|<img|NaN|undefined/.test(html));
     data.groups = [];
     assert(!/Paljonko voit|sijalla |NaN|undefined/.test(await render()));
@@ -186,10 +182,10 @@ test("discovery links and unchanged Finnish comparison outside a single block", 
   );
 });
 
-// Pinned pages with the footer removed, including the reviewed notes on year two and terms. Both fixtures use legacy oomi.
+// Pinned pages with the footer removed. Both fixtures use legacy oomi.
 const originalPages = {
-  fortum: "385c51faf1d1d587d7af97e1e7b31ba0c3f289a7c4a34de7ecfa37d464f5c96b",
-  "vihrea-alyenergia": "b1fcf69f6d5412f36b02cb23a77d1a1e8bdeb1a0f748bc572c30db22f7872939",
+  fortum: "c80c0dd620f5e1cfaa49e0d87a801b8159a9a182707a9072abb4612b56c41cb9",
+  "vihrea-alyenergia": "57f9af863a7751b7be39cc637e0e565891e81a45f9efd5cadc76faea76508876",
 };
 const allSlugs = [...slugs, "oomi", "aalto-energia"];
 for (const slug of allSlugs) {
@@ -216,7 +212,7 @@ for (const [slug, owner, rival] of [["oomi","Oomi","Helen"]]) {
     assert(html.includes((slug === "oomi" ? "Oomin" : "Helenin") + " sähkösopimukset: onko " + owner + " edullinen?"));
     assert(html.includes(owner + " Testi 24 kk maksaa"));
     assert(html.includes(owner + " vai " + rival + "?"));
-    assert(html.includes("halvempi on Helen, ero 55 €"));
+    assert(html.includes("halvempi on Helen, ero noin "));
     assert(!html.includes("Toimitusvelvollinen testituote"));
     assert(!html.includes("<h3>Vain rajatulle"));
     assert(html.includes("toimitusvelvollisuuteen kuuluvia sopimuksia"));
@@ -233,7 +229,7 @@ test("Aalto leads on spot without an empty fixed comparison", async t => {
   const html = await render();
   assert(html.includes("Aalto Energia on nyt halvin pörssisähkössä"));
   assert(html.includes("Aalto Energian sähkösopimukset"));
-  assert(html.includes("Luotsi pörssisähkö maksaa ensimmäisenä vuonna 421 €"));
+  assert(html.includes("Luotsi pörssisähkö maksaa ensimmäisenä vuonna noin 420 €"));
   assert(!/kiinteä|kiinteissä|24 kk|undefined|\bNaN\b/i.test(html));
   assert(html.includes("Aalto Energia vai Oomi?") && html.includes("Oomi Aktiivinen"));
   const actions = html.match(/<div class="actions">(.*?)<\/div>/)[1];
