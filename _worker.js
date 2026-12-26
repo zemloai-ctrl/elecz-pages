@@ -2230,11 +2230,11 @@ function sellerCatalogue(data, link, genitive, stale) {
     if (unresolved) label += "<br><span>Katso energiahinta myyjän sivulta.</span>";
     if (o.new_customers_only) label += "<br><span>Vain uusille asiakkaille</span>";
     if (o.pricing_model === "hybrid") label += "<br><span>Hybridisopimus. Kulutusvaikutus muuttaa hintaa.</span>";
-    if (o.evidence_status === "differs")
-      label += stale ? "<br><span>Hinta saattoi poiketa myyjän ilmoittamasta.</span>" : "<br><span>Hinta voi poiketa myyjän ilmoittamasta. Tarkista se ennen tilausta.</span>";
     if (o.consumption_min_kwh) label += `<br><span>Vähintään ${FI_KWH.format(o.consumption_min_kwh)} kWh/v</span>`;
     if (o.consumption_max_kwh) label += `<br><span>Enintään ${FI_KWH.format(o.consumption_max_kwh)} kWh/v</span>`;
-    rows.push([label, periods[0] || "—", periods.slice(1).join("<br>") || "—"]);
+    // A price known to differ from the seller's own text is not shown as fact.
+    if (o.evidence_status === "differs") rows.push([label, "Katso hinta myyjän sivulta", "—"]);
+    else rows.push([label, periods[0] || "—", periods.slice(1).join("<br>") || "—"]);
   }
   let body = sellerTable("Hinnat sopimuskaudella", ["Sopimus", "Aluksi", "Sen jälkeen"], rows);
   if (restricted.length) body += `<h3>Vain rajatulle ryhmälle, esimerkiksi opiskelijoille</h3><ul>${restricted.join("")}</ul>`;
