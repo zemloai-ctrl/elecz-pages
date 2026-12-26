@@ -1,11 +1,11 @@
-// Dutch home page: hourly prices are rendered into the HTML by the Worker.
+// Dutch and Belgian home pages: hourly prices are rendered into the HTML by the Worker.
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const source = readFileSync(path.join(__dirname, "../_worker.js"), "utf8");
 const worker = import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
-const page = readFileSync(path.join(__dirname, "../nl/index.html"), "utf8");
+const page = p => readFileSync(path.join(__dirname, "..", p, "index.html"), "utf8");
 const START = Date.parse("2026-12-31T20:35:00Z"), HOUR = 3600000;
 
 const hoursReply = (from = START) => ({ available: true, zone: "NL", timezone: "UTC", currency: "EUR",
@@ -27,7 +27,7 @@ function install(t, reply) {
   return { calls, at(v) { now = v; }, async get(p = "/nl/") {
     const tasks = [];
     const response = await (await worker).default.fetch(new Request("https://elecz.com" + p),
-      { ASSETS: { fetch: async () => new Response(page, { headers: { "Content-Type": "text/html; charset=utf-8" } }) } }, { waitUntil: x => tasks.push(x) });
+      { ASSETS: { fetch: async r => new Response(page(new URL(r.url).pathname), { headers: { "Content-Type": "text/html; charset=utf-8" } }) } }, { waitUntil: x => tasks.push(x) });
     await Promise.all(tasks);
     return { response, html: await response.text() };
   } };
@@ -41,7 +41,7 @@ test("current price, estimate and 24 hourly prices are in the HTML", async t => 
   assert(html.includes("ongeveer <strong>22,2 cent</strong>"), "(9.2 + 9.161) * 1.21");
   assert.equal((html.match(/<th scope="row">\d\d:\d\d–/g) || []).length, 24);
   assert.equal((html.match(/class="cheap"/g) || []).length, 5);
-  assert(!html.includes("DUTCH_PRICE"));
+  assert(!html.includes("<!-- PRICE_"));
 });
 test("energy tax follows the Dutch calendar year of each hour", async t => {
   const { html } = await install(t, ok).get();
@@ -79,4 +79,25 @@ test("just after the hour: earlier answer supplies the current hour, otherwise t
   const cold = install(t, reply); cold.at(next);
   const { html } = await cold.get();
   assert(html.includes("stroom kost van 23:00–00:00 <strong>") && !html.includes("Beursprijs nu"));
+});
+const belgian = url => url.pathname === "/signal/spot" ? { ...spotReply, zone: "BE" } : { ...hoursReply(), zone: "BE" };
+for (const [p, now, total, next] of [
+  ["/be/nl/", "nu (21:00–22:00) <strong>9,2 cent per kWh</strong>", "Met accijns en btw is dat ongeveer <strong>14,2 cent</strong>, zonder nettarieven", "vrijdag 1 januari"],
+  ["/be/fr/", "maintenant (21:00–22:00) <strong>9,2 centimes par kWh</strong>", "environ <strong>14,2 centimes</strong>, hors réseau", "vendredi 1 janvier"],
+]) test(`Belgian page ${p}: own zone, excise by year and language`, async t => {
+  const mock = install(t, belgian);
+  const { html } = await mock.get(p);
+  assert(mock.calls.every(u => new URL(u).searchParams.get("zone") === "BE"));
+  for (const text of [now, total, next]) assert(html.includes(text), text);
+  assert(html.includes(p === "/be/fr/" ? ": -1,0 centime à la bourse" : ": -1,0 cent op de beurs"));
+  assert.match(html, /23:00–00:00<\/th><td>10,1<\/td><td>15,2</, "(10.1 + 4.22) * 1.06");
+  assert.match(html, /00:00–01:00<\/th><td>10,2<\/td><td>15,0</, "(10.2 + 3.92) * 1.06");
+  assert(!html.includes("<!-- PRICE_"));
+  for (const h of ["nl-NL", "nl-BE", "fr-BE"]) assert(html.includes(`hreflang="${h}"`), h);
+});
+test("addresses without the last slash redirect", async t => {
+  for (const p of ["/nl", "/be/nl", "/be/fr"]) assert.equal((await install(t, ok).get(p)).response.headers.get("Location"), `https://elecz.com${p}/`);
+});
+test("a Dutch price is never shown on a Belgian page", async t => {
+  assert(!(await install(t, ok).get("/be/nl/")).html.includes('class="big"'));
 });

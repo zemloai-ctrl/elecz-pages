@@ -79,6 +79,7 @@ Consumer page in Dutch. It embeds a third-party comparison tool by Daisycon wher
 
 Consumer page in Dutch for Belgium. It embeds a third-party comparison tool by Daisycon where a person enters a postcode and consumption. Elecz does not provide Belgian contract offers through MCP or REST. For Belgium, Elecz provides the current day-ahead price and cheapest hours (zone BE).
 
+- [Elektriciteitsprijs vandaag in België](https://elecz.com/be/nl/) and [Prix de l’électricité en Belgique](https://elecz.com/be/fr/): current Belgian day-ahead price, the next 24 hours in local time and an estimate including excise duty and VAT but excluding network charges, all in the page HTML.
 - [Energie vergelijken in België](https://elecz.com/be/nl/energie-vergelijken/): fixed, variable and dynamic contracts, free switching and notice periods, solar injection rules by region and the 2027 excise duty.
 
 ## REST endpoints
