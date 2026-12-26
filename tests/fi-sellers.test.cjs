@@ -62,23 +62,25 @@ for (const slug of slugs) {
     );
     assert(schema["@graph"][0].dateModified);
     assert.equal(html.match(/<script/g).length, 1);
-    assert(html.includes("7,240 snt/kWh") && html.includes("Oomi Aktiivinen"));
+    assert(html.includes("7,24 snt/kWh") && html.includes("Oomi Aktiivinen"));
     assert(html.includes("873 €") && html.includes("524 €"));
     assert(html.indexOf("Katso halvimmat") < html.indexOf("tarjoukset</a>"));
     const desc = html.match(/<meta name="description" content="([^"]+)"/)[1];
     if (slug === "fortum") {
       assert(desc.includes("621 €"));
       assert.match(html, /621 €.*580 €.*41 €/);
-      assert(html.includes("sija 11 niistä 20") && html.includes("pois yksi myyjä"));
+      assert(html.includes("Kiinteässä 24 kuukauden sopimuksessa halvempi on Oomi, ero 13 €"));
+      assert(html.includes("Hinta riippuu ajankohdasta"));
+      assert(html.includes("sijalla 11 niiden 20 myyjän") && html.includes("<td>11/20</td>") && html.includes("pois yksi myyjä"));
       assert(html.includes("Kulutusvaikutus muuttaa hintaa"));
     } else {
       assert(desc.includes("453 €"));
       assert.match(html, /453 €.*421 €.*32 €/);
-      assert(html.includes("sija 7 niistä 31") && html.includes("Osaa hinnoista tarkistetaan"));
+      assert(html.includes("sijalla 7 niiden 31 myyjän") && html.includes("<td>7/31</td>") && html.includes("Osaa hinnoista tarkistetaan"));
       assert(html.includes("18 000 kWh:n vuosikulutus jää"));
       assert(html.includes("Vire Tuuli – pörssisähkö") && html.includes("hintatiedoissa on ristiriita"));
-      assert(html.indexOf("Rajatut tarjoukset") < html.indexOf("Opiskelijan Verraton"));
-      assert.match(html, /Vain uusille asiakkaille.*2,99 €.*0,34 snt.*4,99 €.*0,59 snt/);
+      assert(html.indexOf("Vain rajatulle ryhmälle") < html.indexOf("Opiskelijan Verraton"));
+      assert.match(html, /Vain uusille asiakkaille.*0,34 snt.*2,99 €.*0,59 snt.*4,99 €/);
     }
   });
 
@@ -97,15 +99,15 @@ for (const slug of slugs) {
     ]) {
       lead.seller.rank = rank;
       const html = await render();
-      assert(html.includes(phrase) && html.includes("sija " + rank + "/31"));
+      assert(html.includes(phrase) && html.includes("sijalla " + rank + "/31"));
       assert.equal(html.indexOf("Katso halvimmat") < html.indexOf("tarjoukset</a>"), rank > 3);
     }
     lead.rank_status = "partial";
     lead.ranked_offers_differ = ["other"];
     lead.seller.differs_above = false;
-    assert((await render()).includes("sija 7/31"));
+    assert((await render()).includes("sijalla 7/31"));
     lead.seller.differs_above = true;
-    assert((await render()).includes("sija 7 niistä 31 myyjästä"));
+    assert((await render()).includes("sijalla 7 niiden 31 myyjän"));
     lead.seller.differs_above = false;
     lead.unranked_supplier_count = 2;
     assert((await render()).includes("pois 2 myyjää"));
@@ -133,7 +135,7 @@ for (const slug of slugs) {
     const { data, store, get, render, upstream } = await setup(t, slug);
     data.data_status = "stale";
     const stale = await render();
-    assert(!/\bnyt\b|\bsija\b|Sijoitus/.test(stale));
+    assert(!/\bnyt\b|\bsijalla\b|Sijoitu|>Sija<|sijoitus voi/.test(stale));
     assert(stale.includes("26.12.2026") && stale.includes("maksoi"));
     data.data_status = "fresh";
     await render();
@@ -142,6 +144,9 @@ for (const slug of slugs) {
       if (key.endsWith("fresh")) store.delete(key);
     }
     upstream.mock.mockImplementation(async () => new Response(null, { status: 503 }));
+    // A recent last-good copy is current. Only its age makes it outdated.
+    assert(!(await (await get()).text()).includes("vanhentuneet"));
+    Date.now.mock.mockImplementation(() => Date.parse(data.source_checked_at) + 37 * 3600000);
     assert((await (await get()).text()).includes("vanhentuneet"));
     store.clear();
     const res = await get();
@@ -164,7 +169,7 @@ for (const slug of slugs) {
     assert(html.includes("&lt;img") && html.includes("&lt;script&gt;"));
     assert(!/vai Oomi|Mitä tapahtuu|<img|NaN|undefined/.test(html));
     data.groups = [];
-    assert(!/Paljonko voit|sija |NaN|undefined/.test(await render()));
+    assert(!/Paljonko voit|sijalla |NaN|undefined/.test(await render()));
   });
 }
 
