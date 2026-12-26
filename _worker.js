@@ -2191,8 +2191,13 @@ const sellerCompany = (offer) => escapeHtml(String(offer.supplier_name).replace(
 function sellerCatalogue(data, link, genitive, stale) {
   const rows = [],
     restricted = [];
+  let obligation = false;
   for (const o of data.offers) {
-    if (o.audience_restricted || o.product_name.startsWith("Toimitusvelvollinen")) {
+    if (o.product_name.startsWith("Toimitusvelvollinen")) {
+      obligation = true;
+      continue;
+    }
+    if (o.audience_restricted) {
       restricted.push(`<li>${link(o)}</li>`);
       continue;
     }
@@ -2214,7 +2219,7 @@ function sellerCatalogue(data, link, genitive, stale) {
           (!p.valid_until_contract_month || month <= p.valid_until_contract_month),
       );
       const end = Math.min(...current.map((p) => p.valid_until_contract_month || Infinity));
-      const when = end !== Infinity ? `${month}–${end} kk` : month > 1 ? `${month}. kuukaudesta` : "";
+      const when = end === month ? `${month}. kuukausi` : end !== Infinity ? `${month}–${end} kk` : month > 1 ? `${month}. kuukaudesta` : "";
       const energy = current.filter((p) => p.unit === "PER_KWH");
       const rates = energy.map((p) => (p.type === "margin" ? "Pörssihinta + " : "") + FI_NUMBER(p.amount * 100) + " snt/kWh");
       if (energy.length > 1) rates.push("Hinta riippuu ajankohdasta");
@@ -2222,7 +2227,7 @@ function sellerCatalogue(data, link, genitive, stale) {
       return (when ? `<strong>${when}</strong><br>` : "") + rates.join("<br>");
     });
     let label = link(o);
-    if (packaged) label += "<br><span>Pakettihinta. Ylimenevästä käytöstä veloitetaan erikseen.</span>";
+    if (packaged) label += "<br><span>Kuukausihinta sisältää sähkön pakettiin kuuluvaan määrään asti.</span>";
     if (unresolved) label += "<br><span>Katso energiahinta myyjän sivulta.</span>";
     if (o.new_customers_only) label += "<br><span>Vain uusille asiakkaille</span>";
     if (o.pricing_model === "hybrid") label += "<br><span>Hybridisopimus. Kulutusvaikutus muuttaa hintaa.</span>";
@@ -2234,6 +2239,7 @@ function sellerCatalogue(data, link, genitive, stale) {
   }
   let body = sellerTable("Hinnat sopimuskaudella", ["Sopimus", "Aluksi", "Sen jälkeen"], rows);
   if (restricted.length) body += `<h3>Vain rajatulle ryhmälle, esimerkiksi opiskelijoille</h3><ul>${restricted.join("")}</ul>`;
+  if (obligation) body += `<p>Lisäksi yhtiöllä ${stale ? "oli" : "on"} toimitusvelvollisuuteen kuuluvia sopimuksia. Ne koskevat vain asiakkaita sen omalla vastuualueella.</p>`;
   for (const name of data.seller_excluded || []) {
     body += `<p>${escapeHtml(name)} – hintatiedoissa ${stale ? "oli ristiriita, joten hintaa ei näytetty" : "on ristiriita, joten hintaa ei näytetä"}.</p>`;
   }
@@ -2276,7 +2282,7 @@ function sellerContent(data, ref, stale, date) {
     const basis = `kun kulutus on ${FI_KWH.format(primary.annual_consumption_kwh)} kWh vuodessa`;
     const gap = diff(primary);
     const cost = euro(own.year_1_cost_eur);
-    description = `${genitive} ${contract(lead)} ${verb} ${cost} ensimmäisenä vuonna, ${basis}. Vertailun halvin ${verb} ${euro(primary.cheapest.year_1_cost_eur)}.`;
+    description = `${genitive} ${contract(lead)} ${verb} ${cost} ensimmäisenä vuonna, ${basis}. ${rank === 1 ? `Se ${verb} vertailun halvin` : `Vertailun halvin ${verb} ${euro(primary.cheapest.year_1_cost_eur)}`}.`;
     html += `<p class="lead">${verdict ? name + verdict + " " + market + ", " + basis + ". " : `Laskelman vuosikulutus ${verb} ${FI_KWH.format(primary.annual_consumption_kwh)} kWh. `}${escapeHtml(own.product_name).replace(/!$/, "")} ${stale ? "maksoi" : "maksaa"} ensimmäisenä vuonna ${cost}.`;
     if (rank !== 1 && gap > 0)
       html += ` Halvin vastaava sopimus ${stale ? "maksoi" : "maksaa"} ${euro(primary.cheapest.year_1_cost_eur)}, eli ${euro(gap)} vähemmän.`;
@@ -2360,7 +2366,7 @@ function sellerContent(data, ref, stale, date) {
   ];
   const campaigns = [
     [name, spot?.seller?.cheapest],
-    ["Ensimmäisen vuoden halvin", spot?.cheapest],
+    ["Ensimmäisen vuoden halvin", spot?.seller?.rank === 1 ? null : spot?.cheapest],
     ["Kahden vuoden halvin", spot?.cheapest_two_years],
   ].filter(([, o]) => both(o));
   if (campaigns.length) {

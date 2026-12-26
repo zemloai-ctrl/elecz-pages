@@ -217,9 +217,9 @@ for (const [slug, owner, rival] of [["oomi","Oomi","Helen"],["helen","Helen","Oo
     assert(html.includes(owner + " Testi 24 kk maksaa"));
     assert(html.includes(owner + " vai " + rival + "?"));
     assert(html.includes("halvempi on Helen, ero 55 €"));
-    const [main, restricted] = html.split("<h3>Vain rajatulle");
-    assert(!main.includes("Toimitusvelvollinen"));
-    assert(restricted.includes("Toimitusvelvollinen testituote"));
+    assert(!html.includes("Toimitusvelvollinen testituote"));
+    assert(!html.includes("<h3>Vain rajatulle"));
+    assert(html.includes("toimitusvelvollisuuteen kuuluvia sopimuksia"));
     assert(html.includes("sijalla " + lead.seller.rank + "/2"));
     delete lead.rival;
     assert.equal((await render()).includes(" vai Oomi?"), slug === "helen");
@@ -233,7 +233,7 @@ test("package prices and unresolved hybrid rates", async t => {
   const rows = (await render()).match(/<tr>.*?<\/tr>/gs);
   for (const [i,size] of ["XS","S","M","L"].entries()) {
     const row = rows.find(r => r.includes("Helpposähkö "+size+"<"));
-    assert(row.includes("Pakettihinta. Ylimenevästä käytöstä veloitetaan erikseen."));
+    assert(row.includes("Kuukausihinta sisältää sähkön pakettiin kuuluvaan määrään asti."));
     assert(row.includes((i+1)+" 000 kWh/v") && row.includes((10+5*i)+",00 €/kk"));
     assert(!row.includes("snt/kWh"));
   }
