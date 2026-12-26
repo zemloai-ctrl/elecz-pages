@@ -628,7 +628,7 @@ async function cachedFinnishOffers(origin, render, ctx) {
 
 async function finnishContractsPage(request, env, ctx, render) {
   const url = new URL(request.url);
-  url.pathname = "/fi/sahkosopimukset/";
+  url.pathname = url.pathname.replace(/\/?$/, "/");
   const headers = new Headers(request.headers);
   headers.delete("If-None-Match");
   headers.delete("If-Modified-Since");
@@ -2744,7 +2744,7 @@ export default {
     if (request.method === "GET" && (path === "/it/" || path === "/it")) {
       return italianHome(request, env, ctx, RENDER);
     }
-    if (request.method === "GET" && (path === "/fi/sahkosopimukset/" || path === "/fi/sahkosopimukset")) {
+    if (request.method === "GET" && /^\/fi\/(sahkosopimukset|muuttajalle)\/?$/.test(path)) {
       return finnishContractsPage(request, env, ctx, RENDER);
     }
     if (NO_SLASH_REDIRECT.includes(path)) {
