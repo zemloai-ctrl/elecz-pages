@@ -2097,6 +2097,8 @@ async function euRoute(request,url,env,ctx,render) {
 
 // Finnish supplier pages. Cache only the anonymous Core payload, never visit labels.
 const FI_SELLERS = {
+  "aalto-energia": { name: "Aalto Energia", genitive: "Aalto Energian", lead: "spot" },
+  oomi: { name: "Oomi", genitive: "Oomin", lead: "fixed_24" },
   fortum: { name: "Fortum", genitive: "Fortumin", lead: "fixed_24" },
   "vihrea-alyenergia": { name: "Vihreä Älyenergia", genitive: "Vihreän Älyenergian", lead: "spot" },
 };
@@ -2164,23 +2166,8 @@ function sellerTable(caption, headers, rows) {
 }
 
 function sellerRank(g) {
-  const { rank, differs_above } = g.seller;
-  if (!rank || !g.supplier_count) return "";
-  // Older payloads lack ordering for differing prices. Qualify if uncertain.
-  const uncertain =
-    differs_above ?? (rank > 1 && g.ranked_offers_differ.some((id) => id !== g.seller.cheapest.supplier_id));
-  return g.unranked_supplier_count || uncertain
-    ? `sijalla ${rank} niiden ${g.supplier_count} myyjän joukossa, joiden hinta voitiin laskea`
-    : `sijalla ${rank}/${g.supplier_count}`;
-}
-
-// One note per table instead of repeating it in every row.
-function sellerRankNote(groups) {
-  const missing = Math.max(0, ...groups.map((g) => g.unranked_supplier_count || 0));
-  const notes = [];
-  if (missing) notes.push(`Sijoituksessa ovat mukana myyjät, joiden hinta voitiin laskea. ${missing === 1 ? "Yksi myyjä" : missing + " myyjää"} jäi pois.`);
-  if (groups.some((g) => g.ranked_offers_differ.length)) notes.push("Osaa hinnoista tarkistetaan, joten sijoitus voi muuttua.");
-  return notes.length ? `<p class="notice">${notes.join(" ")}</p>` : "";
+  const { rank } = g.seller;
+  return rank && g.supplier_count ? `sijalla ${rank}/${g.supplier_count}` : "";
 }
 
 const sellerCompany = (offer) => escapeHtml(String(offer.supplier_name).replace(/\s+(Oy|Oyj|Ab|Oy Ab)$/i, ""));
@@ -2188,15 +2175,26 @@ const sellerCompany = (offer) => escapeHtml(String(offer.supplier_name).replace(
 function sellerCatalogue(data, link, genitive, stale) {
   const rows = [],
     restricted = [];
+  let obligation = false;
   for (const o of data.offers) {
+    if (o.product_name.startsWith("Toimitusvelvollinen")) {
+      obligation = true;
+      continue;
+    }
     if (o.audience_restricted) {
       restricted.push(`<li>${link(o)}</li>`);
       continue;
     }
-    const parts = (o.price_periods || []).filter(
+    const priced = (o.price_periods || []).filter(
       (p) => fiNumeric(p.amount) && ["PER_KWH", "PER_MONTH"].includes(p.unit),
     );
-    if (!parts.length) continue;
+    const energy = priced.filter(p => p.type === "energy");
+    const packaged = o.pricing_model === "fixed" && energy.some(p => p.amount === 0);
+    // The null consumption-effect marker accompanies even a known hybrid base rate.
+    const unresolved = o.pricing_model === "hybrid" &&
+      (!energy.length || energy.some(p => p.condition_is_structured === false));
+    const parts = packaged || unresolved ? priced.filter(p => p.type === "fixed_fee" && p.unit === "PER_MONTH") : priced;
+    if (!parts.length && !packaged && !unresolved) continue;
     const starts = [...new Set(parts.map((p) => p.valid_from_contract_month || 1))].sort((a, b) => a - b);
     const periods = starts.map((month) => {
       const current = parts.filter(
@@ -2205,7 +2203,7 @@ function sellerCatalogue(data, link, genitive, stale) {
           (!p.valid_until_contract_month || month <= p.valid_until_contract_month),
       );
       const end = Math.min(...current.map((p) => p.valid_until_contract_month || Infinity));
-      const when = end !== Infinity ? `${month}–${end} kk` : month > 1 ? `${month}. kuukaudesta` : "";
+      const when = end === month ? `${month}. kuukausi` : end !== Infinity ? `${month}–${end} kk` : month > 1 ? `${month}. kuukaudesta` : "";
       const energy = current.filter((p) => p.unit === "PER_KWH");
       const rates = energy.map((p) => (p.type === "margin" ? "Pörssihinta + " : "") + FI_NUMBER(p.amount * 100) + " snt/kWh");
       if (energy.length > 1) rates.push("Hinta riippuu ajankohdasta");
@@ -2213,19 +2211,19 @@ function sellerCatalogue(data, link, genitive, stale) {
       return (when ? `<strong>${when}</strong><br>` : "") + rates.join("<br>");
     });
     let label = link(o);
+    if (packaged) label += "<br><span>Kuukausihinta sisältää sähkön pakettiin kuuluvaan määrään asti.</span>";
+    if (unresolved) label += "<br><span>Katso energiahinta myyjän sivulta.</span>";
     if (o.new_customers_only) label += "<br><span>Vain uusille asiakkaille</span>";
     if (o.pricing_model === "hybrid") label += "<br><span>Hybridisopimus. Kulutusvaikutus muuttaa hintaa.</span>";
-    if (o.evidence_status === "differs")
-      label += stale ? "<br><span>Hintaa tarkistettiin.</span>" : "<br><span>Hintaa tarkistetaan.</span>";
     if (o.consumption_min_kwh) label += `<br><span>Vähintään ${FI_KWH.format(o.consumption_min_kwh)} kWh/v</span>`;
     if (o.consumption_max_kwh) label += `<br><span>Enintään ${FI_KWH.format(o.consumption_max_kwh)} kWh/v</span>`;
-    rows.push([label, periods[0], periods.slice(1).join("<br>") || "—"]);
+    // A price known to differ from the seller's own text is not shown as fact.
+    if (o.evidence_status === "differs") rows.push([label, "Katso hinta myyjän sivulta", "—"]);
+    else rows.push([label, periods[0] || "—", periods.slice(1).join("<br>") || "—"]);
   }
   let body = sellerTable("Hinnat sopimuskaudella", ["Sopimus", "Aluksi", "Sen jälkeen"], rows);
   if (restricted.length) body += `<h3>Vain rajatulle ryhmälle, esimerkiksi opiskelijoille</h3><ul>${restricted.join("")}</ul>`;
-  for (const name of data.seller_excluded || []) {
-    body += `<p>${escapeHtml(name)} – hintatiedoissa ${stale ? "oli ristiriita, joten hintaa ei näytetty" : "on ristiriita, joten hintaa ei näytetä"}.</p>`;
-  }
+  if (obligation) body += `<p>Lisäksi yhtiöllä ${stale ? "oli" : "on"} toimitusvelvollisuuteen kuuluvia sopimuksia. Ne koskevat vain asiakkaita sen omalla vastuualueella.</p>`;
   return body ? `<section id="tarjoukset"><h2>${genitive} sopimusten hinnat</h2>${body}</section>` : "";
 }
 
@@ -2238,8 +2236,10 @@ function sellerContent(data, ref, stale, date) {
   const link = (o) => sellerLink(o, slug, ref);
   const priced = (o) => fiNumeric(o?.year_1_cost_eur);
   const both = (o) => priced(o) && fiNumeric(o.year_2_cost_eur);
-  const euro = (n) => FI_KWH.format(Math.round(n)) + "\u00a0€";
-  const diff = (g) => Math.round(g.seller.cheapest.year_1_cost_eur) - Math.round(g.cheapest.year_1_cost_eur);
+  // Yearly costs are estimates: show whole tens and derive every difference and sum from the shown figures.
+  const tens = (n) => Math.floor(n / 10) * 10;
+  const euro = (n) => FI_KWH.format(tens(n)) + "\u00a0€";
+  const diff = (g) => tens(g.seller.cheapest.year_1_cost_eur) - tens(g.cheapest.year_1_cost_eur);
   const comparable = (g) => priced(g?.seller?.cheapest) && priced(g.cheapest);
   const primary = group(lead);
   const catalogue = sellerCatalogue(data, link, genitive, stale);
@@ -2258,26 +2258,25 @@ function sellerContent(data, ref, stale, date) {
         ? ""
         : rank === 1
           ? " on nyt halvin"
-          : rank <= 3
+          : rank <= 3 || diff(primary) <= 10
             ? " on halvimpien joukossa"
             : " ei ole nyt halvin";
     const market = lead === "spot" ? "pörssisähkössä" : "kiinteissä 24 kuukauden sopimuksissa";
     const basis = `kun kulutus on ${FI_KWH.format(primary.annual_consumption_kwh)} kWh vuodessa`;
     const gap = diff(primary);
     const cost = euro(own.year_1_cost_eur);
-    description = `${genitive} ${contract(lead)} ${verb} ${cost} ensimmäisenä vuonna, ${basis}. Vertailun halvin ${verb} ${euro(primary.cheapest.year_1_cost_eur)}.`;
-    html += `<p class="lead">${verdict ? name + verdict + " " + market + ", " + basis + ". " : `Laskelman vuosikulutus ${verb} ${FI_KWH.format(primary.annual_consumption_kwh)} kWh. `}${escapeHtml(own.product_name).replace(/!$/, "")} ${stale ? "maksoi" : "maksaa"} ensimmäisenä vuonna ${cost}.`;
+    description = `${genitive} ${contract(lead)} ${verb} noin ${cost} ensimmäisenä vuonna, ${basis}. ${rank === 1 ? `Se ${verb} vertailun halvin` : `Vertailun halvin ${verb} noin ${euro(primary.cheapest.year_1_cost_eur)}`}.`;
+    html += `<p class="lead">${verdict ? name + verdict + " " + market + ", " + basis + ". " : `Laskelman vuosikulutus ${verb} ${FI_KWH.format(primary.annual_consumption_kwh)} kWh. `}${escapeHtml(own.product_name).replace(/!$/, "")} ${stale ? "maksoi" : "maksaa"} ensimmäisenä vuonna noin ${cost}.`;
+    if (data.offers.find((o) => o.elecz_offer_id === own.elecz_offer_id)?.new_customers_only)
+      html += ` Tarjous ${stale ? "koski" : "koskee"} vain uusia asiakkaita.`;
     if (rank !== 1 && gap > 0)
-      html += ` Halvin vastaava sopimus ${stale ? "maksoi" : "maksaa"} ${euro(primary.cheapest.year_1_cost_eur)}, eli ${euro(gap)} vähemmän.`;
+      html += ` Halvin vastaava sopimus ${stale ? "maksoi" : "maksaa"} noin ${euro(primary.cheapest.year_1_cost_eur)}, eli noin ${euro(gap)} vähemmän.`;
     const other = group(models[1]);
     if (comparable(other))
-      html += ` ${genitive} ${contract(models[1])} ${verb} ${euro(other.seller.cheapest.year_1_cost_eur)} ensimmäisenä vuonna, ja halvin vastaava sopimus ${euro(other.cheapest.year_1_cost_eur)}.`;
+      html += ` ${genitive} ${contract(models[1])} ${verb} noin ${euro(other.seller.cheapest.year_1_cost_eur)} ensimmäisenä vuonna, ja halvin vastaava sopimus noin ${euro(other.cheapest.year_1_cost_eur)}.`;
     html += "</p>";
     if (!stale && rank) {
       html += `<p>${name} on ${lead === "spot" ? "pörssisähkössä" : "kiinteissä 24 kuukauden sopimuksissa"} <strong>${sellerRank(primary)}</strong>.`;
-      const n = primary.unranked_supplier_count;
-      if (n) html += ` Vertailusta jäi pois ${n === 1 ? "yksi myyjä" : n + " myyjää"}.`;
-      if (primary.ranked_offers_differ.length) html += " Osaa hinnoista tarkistetaan, joten sijoitus voi muuttua.";
       html += "</p>";
     }
   }
@@ -2291,8 +2290,7 @@ function sellerContent(data, ref, stale, date) {
   let savings = "";
   for (const model of models) {
     const rows = [],
-      limits = [],
-      ranked = [];
+      limits = [];
     for (const { kwh } of FI_PROFILES) {
       const g = group(model, kwh);
       if (!g) continue;
@@ -2330,13 +2328,12 @@ function sellerContent(data, ref, stale, date) {
       ];
       if (!stale) {
         cells.push(g.seller.rank ? `${g.seller.rank}/${g.supplier_count}` : "—");
-        ranked.push(g);
       }
       rows.push(cells);
     }
     const columns = ["Kulutus/v", name, "Halvin", "Ero"];
     if (!stale) columns.push("Sija");
-    savings += sellerTable(FI_MODELS[model] + " · ensimmäinen vuosi", columns, rows) + sellerRankNote(ranked) + limits.join("");
+    savings += sellerTable(FI_MODELS[model] + " · arvio ensimmäisestä vuodesta", columns, rows) + limits.join("");
   }
   if (savings)
     html += `<section><h2>${stale ? "Paljonko omalla kulutuksellasi saattoi säästää?" : "Paljonko voit säästää omalla kulutuksellasi?"}</h2>${savings}</section>`;
@@ -2345,37 +2342,42 @@ function sellerContent(data, ref, stale, date) {
   const years = (o) => [
     euro(o.year_1_cost_eur),
     euro(o.year_2_cost_eur),
-    euro(o.year_1_cost_eur + o.year_2_cost_eur),
+    euro(tens(o.year_1_cost_eur) + tens(o.year_2_cost_eur)),
   ];
   const campaigns = [
     [name, spot?.seller?.cheapest],
-    ["Ensimmäisen vuoden halvin", spot?.cheapest],
+    ["Ensimmäisen vuoden halvin", spot?.seller?.rank === 1 ? null : spot?.cheapest],
     ["Kahden vuoden halvin", spot?.cheapest_two_years],
   ].filter(([, o]) => both(o));
   if (campaigns.length) {
     const rows = campaigns.map(([label, o], i) => [label + "<br>" + (i ? sellerCompany(o) + "<br>" : "") + link(o), ...years(o)]);
     const o = campaigns[0][1];
     const two = spot?.cheapest_two_years;
-    const change = Math.round(o.year_2_cost_eur) - Math.round(o.year_1_cost_eur);
+    const change = tens(o.year_2_cost_eur) - tens(o.year_1_cost_eur);
     html +=
       `<section><h2>${stale ? "Mitä tarjouksen jälkeen tapahtui?" : "Mitä tapahtuu tarjouksen jälkeen?"}</h2>` +
       sellerTable("Pörssisähkö · 5 500 kWh/v", ["Sopimus", "Vuosi 1", "Vuosi 2", "Yhteensä"], rows) +
-      `<p>${escapeHtml(o.product_name).replace(/!$/, "")} ${stale ? "maksoi" : "maksaa"} laskelmassa toisena vuonna ${change ? euro(Math.abs(change)) + (change > 0 ? " enemmän" : " vähemmän") : "saman verran"} kuin ensimmäisenä.${both(two) ? ` Kahden vuoden aikana halvin ${verb} ${sellerCompany(two)}, yhteensä ${euro(two.year_1_cost_eur + two.year_2_cost_eur)}.` : ""}</p></section>`;
+      `<p>${escapeHtml(o.product_name).replace(/!$/, "")} ${stale ? "maksoi" : "maksaa"} laskelmassa toisena vuonna ${change ? "noin " + euro(Math.abs(change)) + (change > 0 ? " enemmän" : " vähemmän") : "saman verran"} kuin ensimmäisenä.${both(two) ? ` Kahden vuoden aikana halvin ${verb} ${sellerCompany(two)}, yhteensä noin ${euro(tens(two.year_1_cost_eur) + tens(two.year_2_cost_eur))}.` : ""}</p></section>`;
   }
   html += catalogue;
+  let rivalName;
   const rivals = [],
     verdicts = [];
   for (const model of models) {
     const g = group(model);
-    const own = g?.seller?.cheapest,
-      rival = g?.oomi?.cheapest;
-    if (!priced(own) || !priced(rival)) continue;
-    const less = Math.round(own.year_1_cost_eur) - Math.round(rival.year_1_cost_eur);
+    // Older cached responses only have Oomi. It cannot be Oomi's own rival.
+    const comparison = g?.rival ?? (slug === "oomi" ? null : g?.oomi);
+    const own = g?.seller?.cheapest, rival = comparison?.cheapest;
+    if (!priced(own) || !priced(rival) || own.supplier_id === rival.supplier_id) continue;
+    const expected = slug === "oomi" ? "Helen" : "Oomi";
+    if (g.rival && comparison.name !== expected) continue;
+    rivalName = escapeHtml(comparison.name || expected);
+    const less = tens(own.year_1_cost_eur) - tens(rival.year_1_cost_eur);
     const where = model === "spot" ? "Pörssisähkössä" : "Kiinteässä 24 kuukauden sopimuksessa";
-    verdicts.push(less ? `${where} halvempi ${verb} ${less > 0 ? "Oomi" : name}, ero ${euro(Math.abs(less))} ensimmäisenä vuonna.` : `${where} hinta ${verb} ensimmäisenä vuonna sama.`);
+    verdicts.push(less ? `${where} halvempi ${verb} ${less > 0 ? rivalName : name}, ero noin ${euro(Math.abs(less))} ensimmäisenä vuonna.` : `${where} hinta ${verb} ensimmäisenä vuonna samaa tasoa.`);
     for (const [label, o] of [
       [name, own],
-      ["Oomi", rival],
+      [rivalName, rival],
     ]) {
       rivals.push([
         FI_MODELS[model] + " · " + label + "<br>" + link(o),
@@ -2386,14 +2388,16 @@ function sellerContent(data, ref, stale, date) {
   }
   if (rivals.length)
     html +=
-      `<section><h2>${name} vai Oomi?</h2><p>${verdicts.join(" ")}</p>` +
+      `<section><h2>${name} vai ${rivalName}?</h2><p>${verdicts.join(" ")}</p>` +
       sellerTable("5 500 kWh/v", ["Sopimus", "Vuosi 1", "Vuosi 2"], rivals) +
       "</section>";
-  html += `<section><h2>Näin hinnat on laskettu</h2><p>Elecz vertasi Energiaviraston hintatietoja myyjien omiin tuotekuvauksiin silloin, kun kuvaus oli saatavilla. Jokaiselta myyjältä vertailuun otettiin halvin kaikille avoin valtakunnallinen sopimus kussakin ryhmässä ja kulutusluokassa.</p>`;
+  html += `<section><h2>Näin hinnat on laskettu</h2><p>Vuosihinnat ovat arvioita, joiden avulla on helppo löytää hyvä sopimus. Ne perustuvat Energiaviraston ja sähköyhtiöiden omiin hintatietoihin, ja ne on pyöristetty alaspäin kymmeneen euroon. Jokaiselta myyjältä mukana on halvin kaikille avoin sopimus. Toinen vuosi on laskettu nykyisellä hinnalla, jos myyjä ei ole ilmoittanut muutosta.</p>`;
   if (fiNumeric(data.spot_reference?.value))
-    html += `<p>Pörssisähkön laskennassa käytettiin keskihintaa ${FI_NUMBER(data.spot_reference.value * 100)} snt/kWh molemmille vuosille. Se ei ole ennuste. Sähkölämmitteisessä kodissa pörssisähkö voi maksaa enemmän, koska kulutus on suurinta talvella.</p>`;
-  const otherSlug = Object.keys(FI_SELLERS).find((s) => s !== slug);
-  html += `</section><footer><a href="/fi/sahkoyhtiot/${otherSlug}/">${FI_SELLERS[otherSlug].genitive} sähkösopimukset</a> · <a href="/fi/sahkosopimukset/">Vertaa kaikkia sähkösopimuksia</a></footer>`;
+    html += `<p>Pörssisähkön keskihintana on ${FI_NUMBER(data.spot_reference.value * 100)} snt/kWh. Sähkölämmitteisessä kodissa pörssisähkö on usein hieman kalliimpaa, koska kulutus painottuu talveen.</p>`;
+  const others = Object.entries(FI_SELLERS)
+    .filter(([key]) => key !== slug)
+    .map(([key, seller]) => `<a href="/fi/sahkoyhtiot/${key}/">${seller.genitive} sähkösopimukset</a>`);
+  html += `</section><footer>${others.join(" · ")} · <a href="/fi/sahkosopimukset/">Vertaa kaikkia sähkösopimuksia</a></footer>`;
   return { html, description };
 }
 

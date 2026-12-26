@@ -1,0 +1,127 @@
+{
+  "slug": "oomi",
+  "supplier_id": "FI_EV_3282339c8f7ce414",
+  "source_checked_at": "2026-12-26T04:00:00Z",
+  "computed_at": "2026-12-26T05:00:00Z",
+  "data_status": "fresh",
+  "seller_excluded": [],
+  "groups": [
+    {
+      "group": "fixed_24",
+      "annual_consumption_kwh": 5500,
+      "supplier_count": 2,
+      "rank_status": "complete",
+      "ranked_offers_differ": [],
+      "unranked_supplier_count": 0,
+      "unranked_offer_count": 0,
+      "seller": {
+        "rank": 2,
+        "cheapest": {
+          "supplier_id": "FI_EV_3282339c8f7ce414",
+          "supplier_name": "Oomi Oy",
+          "product_name": "Oomi Testi 24 kk",
+          "elecz_offer_id": "00000000-0000-0000-0000-000000000001",
+          "is_affiliate": false,
+          "evidence_status": "not_checked",
+          "go_url": "https://elecz.com/go/FI_EV_3282339c8f7ce414?zone=FI&offer_id=00000000-0000-0000-0000-000000000001&src=web&page=fi-oomi",
+          "year_1_cost_eur": 598.0,
+          "year_2_cost_eur": 598.0
+        }
+      },
+      "rival": {
+        "rank": 1,
+        "cheapest": {
+          "supplier_id": "FI_EV_2c057461c0120ec9",
+          "supplier_name": "Helen Oy",
+          "product_name": "Helen Testi 24 kk",
+          "elecz_offer_id": "00000000-0000-0000-0000-000000000002",
+          "is_affiliate": false,
+          "evidence_status": "not_checked",
+          "go_url": "https://elecz.com/go/FI_EV_2c057461c0120ec9?zone=FI&offer_id=00000000-0000-0000-0000-000000000002&src=web&page=fi-oomi",
+          "year_1_cost_eur": 543.0,
+          "year_2_cost_eur": 543.0
+        },
+        "name": "Helen"
+      },
+      "oomi": {
+        "rank": 2,
+        "cheapest": {
+          "supplier_id": "FI_EV_3282339c8f7ce414",
+          "supplier_name": "Oomi Oy",
+          "product_name": "Oomi Testi 24 kk",
+          "elecz_offer_id": "00000000-0000-0000-0000-000000000001",
+          "is_affiliate": false,
+          "evidence_status": "not_checked",
+          "go_url": "https://elecz.com/go/FI_EV_3282339c8f7ce414?zone=FI&offer_id=00000000-0000-0000-0000-000000000001&src=web&page=fi-oomi",
+          "year_1_cost_eur": 598.0,
+          "year_2_cost_eur": 598.0
+        }
+      },
+      "cheapest": {
+        "supplier_id": "FI_EV_2c057461c0120ec9",
+        "supplier_name": "Helen Oy",
+        "product_name": "Helen Testi 24 kk",
+        "elecz_offer_id": "00000000-0000-0000-0000-000000000002",
+        "is_affiliate": false,
+        "evidence_status": "not_checked",
+        "go_url": "https://elecz.com/go/FI_EV_2c057461c0120ec9?zone=FI&offer_id=00000000-0000-0000-0000-000000000002&src=web&page=fi-oomi",
+        "year_1_cost_eur": 543.0,
+        "year_2_cost_eur": 543.0
+      }
+    }
+  ],
+  "offers": [
+    {
+      "supplier_id": "FI_EV_3282339c8f7ce414",
+      "supplier_name": "Oomi Oy",
+      "product_name": "Oomi Testi 24 kk",
+      "elecz_offer_id": "00000000-0000-0000-0000-000000000001",
+      "is_affiliate": false,
+      "evidence_status": "not_checked",
+      "go_url": "https://elecz.com/go/FI_EV_3282339c8f7ce414?zone=FI&offer_id=00000000-0000-0000-0000-000000000001&src=web&page=fi-oomi",
+      "pricing_model": "fixed",
+      "duration_months": 24,
+      "audience_restricted": false,
+      "consumption_max_kwh": null,
+      "price_periods": [
+        {
+          "type": "fixed_fee",
+          "amount": 4,
+          "unit": "PER_MONTH"
+        },
+        {
+          "type": "energy",
+          "amount": 0.1,
+          "unit": "PER_KWH",
+          "condition_is_structured": true
+        }
+      ]
+    },
+    {
+      "supplier_id": "FI_EV_3282339c8f7ce414",
+      "supplier_name": "Oomi Oy",
+      "product_name": "Toimitusvelvollinen testituote",
+      "elecz_offer_id": "00000000-0000-0000-0000-000000000008",
+      "is_affiliate": false,
+      "evidence_status": "not_checked",
+      "go_url": "https://elecz.com/go/FI_EV_3282339c8f7ce414?zone=FI&offer_id=00000000-0000-0000-0000-000000000008&src=web&page=fi-oomi",
+      "pricing_model": "fixed",
+      "duration_months": null,
+      "audience_restricted": false,
+      "consumption_max_kwh": null,
+      "price_periods": [
+        {
+          "type": "fixed_fee",
+          "amount": 5,
+          "unit": "PER_MONTH"
+        },
+        {
+          "type": "energy",
+          "amount": 0.22,
+          "unit": "PER_KWH",
+          "condition_is_structured": true
+        }
+      ]
+    }
+  ]
+}
