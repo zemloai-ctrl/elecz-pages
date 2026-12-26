@@ -205,8 +205,9 @@ test('all original Worker code is byte-identical outside approved routes and EIA
     '    if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);\n',
     "    if (path === \"/data/au\" || path.startsWith(\"/data/au/\")) return auDataRoute(request,url,RENDER,ctx,env.ELECZ_USAGE_INTERNAL_TOKEN);\n",
   ]){assert.equal(original.split(hook).length,2);original=original.replace(hook,'');}
-  // The Finnish moving page reuses the existing offers handler; exactly these two lines may differ.
+  // The Finnish moving page reuses the existing offers handler; exactly these three lines may differ.
   for(const [now,before] of [
+    [`  if (url.pathname === "/fi/muuttajalle/") html = html.replaceAll('src=web" rel=', 'src=web&amp;page=fi-muuttajalle" rel=');\n`,''],
     ['  url.pathname = url.pathname.replace(/\\/?$/, "/");\n','  url.pathname = "/fi/sahkosopimukset/";\n'],
     ['request.method === "GET" && /^\\/fi\\/(sahkosopimukset|muuttajalle)\\/?$/.test(path)','request.method === "GET" && (path === "/fi/sahkosopimukset/" || path === "/fi/sahkosopimukset")'],
   ]){assert.equal(original.split(now).length,2);original=original.replace(now,()=>before);}
