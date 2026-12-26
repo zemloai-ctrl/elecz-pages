@@ -641,6 +641,7 @@ async function finnishContractsPage(request, env, ctx, render) {
     return response;
   }
   if (!html) return response;
+  if (url.pathname === "/fi/muuttajalle/") html = html.replaceAll('src=web" rel=', 'src=web&amp;page=fi-muuttajalle" rel=');
   const transformed = new HTMLRewriter().on("#fi-offers-slot", {
     element(element) { element.replace(html, { html: true }); },
   }).transform(response);

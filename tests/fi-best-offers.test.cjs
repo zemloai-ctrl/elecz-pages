@@ -116,6 +116,18 @@ test("three profiles rendered into HTML with Elecz links only", async t => {
   assert(!html.includes("fi-offers-slot"));
 });
 
+test("moving page shows the same offers with its own page tag", async t => {
+  const mock = install(t, okReply);
+  const offers = html => [...html.matchAll(/<a class="btn-primary" href="([^"]+)" rel="sponsored noopener"/g)].map(m => new URL(m[1].replace(/&amp;/g, "&")));
+  const compare = offers((await mock.request("/fi/sahkosopimukset/")).html);
+  const moving = offers((await mock.request("/fi/muuttajalle/")).html);
+  assert(moving.length > 0);
+  assert(compare.every(u => !u.searchParams.has("page")));
+  assert(moving.every(u => u.searchParams.get("page") === "fi-muuttajalle" && u.searchParams.get("src") === "web"));
+  moving.forEach(u => u.searchParams.delete("page"));
+  assert.deepEqual(moving.map(String), compare.map(String));
+});
+
 test("cache: second request does not call Core", async t => {
   const mock = install(t, okReply);
   await mock.request("/fi/sahkosopimukset/");
