@@ -72,6 +72,7 @@ Elecz compares eligible household fixed-price and PUN-indexed electricity offers
 
 Consumer page in Dutch. It embeds a third-party comparison tool by Daisycon where a person enters a postcode, house number and consumption. Elecz does not provide Dutch contract offers through MCP or REST. For the Netherlands, Elecz provides the current day-ahead price and cheapest hours (zone NL).
 
+- [Stroomprijs vandaag per uur](https://elecz.com/nl/): current Dutch day-ahead price, the next 24 hours in local time and an estimate including energy tax and VAT, all in the page HTML.
 - [Energie vergelijken 2027](https://elecz.com/nl/energie-vergelijken/): fixed, variable and dynamic contracts, the end of net metering on 1 January 2027, 2027 energy tax and switching rules.
 
 ## Belgium energy contract comparison page

@@ -200,6 +200,8 @@ test('all original Worker code is byte-identical outside approved routes and EIA
     "    if ((request.method === \"GET\" || request.method === \"HEAD\") && (path === \"/sv/elavtal\" || path === SWEDISH_CONSUMER_PATH)) return swedishConsumerContracts(request,url,env,RENDER,ctx);\n",
     '    if (path === "/sv") return Response.redirect(url.origin+"/sv/"+url.search,301);\n',
     '    if (request.method === "GET" && path === "/sv/") return swedishHome(url,env,RENDER,ctx);\n',
+    '    if (path === "/nl") return Response.redirect(url.origin+"/nl/"+url.search,301);\n',
+    '    if (request.method === "GET" && path === "/nl/") return dutchHome(url,env,RENDER,ctx);\n',
     '    if (path === "/signal/series") return seriesProxy(request,url,RENDER,ctx,hasNoBody);\n',
     '    if (path === "/data" || path === "/data/se") return Response.redirect(url.origin+path+"/",301);\n',
     '    if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);\n',

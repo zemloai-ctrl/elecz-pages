@@ -1142,6 +1142,91 @@ async function swedishHome(url, env, render, ctx) {
   return new Response(html, {headers: seriesHeaders(deadline, false)});
 }
 
+// Dutch home page: live prices are written into the HTML so search engines and AI services can read them.
+const DUTCH_NOW_SLOT = "<!-- DUTCH_PRICE_NOW -->";
+const DUTCH_HOURS_SLOT = "<!-- DUTCH_PRICE_HOURS -->";
+const DUTCH_VAT = 1.21;
+// Energy tax in cents per kWh excluding VAT, first bracket. A year without a known rate shows no estimate.
+const DUTCH_ENERGY_TAX = {2026: 9.161, 2027: 8.802};
+const DUTCH_ZONE = {timeZone: "Europe/Amsterdam"};
+const DUTCH_CLOCK = new Intl.DateTimeFormat("nl-NL", {hour: "2-digit", minute: "2-digit", ...DUTCH_ZONE});
+const DUTCH_DAY = new Intl.DateTimeFormat("nl-NL", {weekday: "long", day: "numeric", month: "long", ...DUTCH_ZONE});
+const DUTCH_YEAR = new Intl.DateTimeFormat("en", {year: "numeric", ...DUTCH_ZONE});
+const DUTCH_CENTS = new Intl.NumberFormat("nl-NL", {minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "negative"});
+const HOUR_MS = 3600000;
+
+const dutchPeriod = at => `${DUTCH_CLOCK.format(at)}–${DUTCH_CLOCK.format(at + HOUR_MS)}`;
+function dutchTotal(row) {
+  const tax = DUTCH_ENERGY_TAX[DUTCH_YEAR.format(row.at)];
+  return tax === undefined ? null : (row.price + tax) * DUTCH_VAT;
+}
+
+// Accept only euro prices with a known unit; the current hour may come from the spot signal.
+function dutchHours(data, now) {
+  const {hours, spot} = data ?? {};
+  const rows = hours?.available === true && hours.zone === "NL" && hours.currency === "EUR" && hours.timezone === "UTC" && Array.isArray(hours.cheapest_hours)
+    ? hours.cheapest_hours.filter(h => h.unit === "c/kWh" && Number.isFinite(h.price)).map(h => ({at: Date.parse(h.hour + "Z"), price: h.price})) : [];
+  const current = Math.floor(now / HOUR_MS) * HOUR_MS;
+  if (!rows.some(row => row.at === current) && spot?.zone === "NL" && spot.currency === "EUR" && spot.unit === "c/kWh" && spot.stale === false &&
+      Number.isFinite(spot.price) && Math.floor(Date.parse(spot.timestamp) / HOUR_MS) * HOUR_MS === current) rows.push({at: current, price: spot.price});
+  return rows.filter(row => row.at >= current && row.at < current + 24 * HOUR_MS).sort((a, b) => a.at - b.at);
+}
+
+function dutchNow(rows, now) {
+  // Right after the hour changes the current price can be missing; then name the next hour instead.
+  const row = rows[0], live = row?.at <= now;
+  if (!row || row.at > now + HOUR_MS) return '<div class="answer"><p>De actuele stroomprijs is nu even niet beschikbaar. Probeer het later opnieuw.</p></div>';
+  const total = dutchTotal(row), best = rows.reduce((low, r) => r.price < low.price ? r : low);
+  const cents = value => `${DUTCH_CENTS.format(value)} cent`;
+  return `<div class="answer"><p><strong>Kort antwoord:</strong> stroom kost ${live ? `nu (${dutchPeriod(row.at)})` : `van ${dutchPeriod(row.at)}`} <strong>${cents(row.price)} per kWh</strong> op de beurs${
+    total === null ? "" : `. Met energiebelasting en btw is dat ongeveer <strong>${cents(total)}</strong>, zonder de opslag van je leverancier`}.${
+    rows.length > 1 ? ` Het goedkoopste uur is ${DUTCH_DAY.format(best.at)} van ${dutchPeriod(best.at)}: ${cents(best.price)} op de beurs.` : ""}</p></div>
+<div class="now"><div class="price-box"><p class="price-label">Beursprijs ${live ? "nu" : dutchPeriod(row.at)}</p><p class="big">${cents(row.price)}</p><p class="price-note">per kWh, zonder belasting en btw</p></div>${
+    total === null ? "" : `<div class="price-box"><p class="price-label">Met belasting en btw</p><p class="big">± ${cents(total)}</p><p class="price-note">per kWh, zonder opslag van de leverancier</p></div>`}</div>
+<p class="updated">Prijs van <time datetime="${new Date(row.at).toISOString()}">${DUTCH_DAY.format(row.at)}, ${dutchPeriod(row.at)}</time></p>`;
+}
+
+function dutchTable(rows) {
+  if (rows.length < 2) return '<p class="notice">De uurprijzen zijn nu even niet beschikbaar.</p>';
+  const cheap = new Set([...rows].sort((a, b) => a.price - b.price).slice(0, 5));
+  let day = "";
+  return `<div class="table-wrap"><table class="price-hours"><caption>Stroomprijs per uur in cent per kWh</caption>
+<thead><tr><th scope="col">Uur</th><th scope="col">Beursprijs</th><th scope="col">Met belasting en btw*</th></tr></thead><tbody>${rows.map(row => {
+    const label = DUTCH_DAY.format(row.at), total = dutchTotal(row);
+    const head = label === day ? "" : `<tr class="day"><th colspan="3" scope="colgroup">${label}</th></tr>`;
+    day = label;
+    return `${head}<tr${cheap.has(row) ? ' class="cheap"' : ""}><th scope="row">${dutchPeriod(row.at)}</th><td>${DUTCH_CENTS.format(row.price)}</td><td>${total === null ? "–" : DUTCH_CENTS.format(total)}</td></tr>`;
+  }).join("")}</tbody></table></div><p class="src">* Schatting zonder de opslag van je leverancier.</p>`;
+}
+
+async function dutchPrices(origin, render, ctx) {
+  const cache = caches.default, key = origin + "/__elecz-cache/nl-home-v1";
+  const saved = await cache.match(key).then(hit => hit?.json()).catch(() => null);
+  if (saved && Date.now() - saved.at < 300000) return saved;
+  const get = path => fetch(new Request(render + path, {headers: {Accept: "application/json"}, signal: AbortSignal.timeout(3000)}))
+    .then(response => response.ok ? response.json() : null).catch(() => null);
+  const [hours, spot] = await Promise.all([get("/signal/cheapest-hours?zone=NL&hours=24&window=24"), get("/signal/spot?zone=NL")]);
+  // Published day-ahead prices do not change, so an older answer still serves its remaining hours.
+  if (hours?.available !== true) return saved && {...saved, spot};
+  // The source lists future hours only; keep the hour in progress from the previous answer.
+  const known = new Set(hours.cheapest_hours.map(h => h.hour)), from = Math.floor(Date.now() / HOUR_MS) * HOUR_MS;
+  const kept = (saved?.hours?.cheapest_hours ?? []).filter(h => !known.has(h.hour) && Date.parse(h.hour + "Z") >= from);
+  const data = {at: Date.now(), hours: {...hours, cheapest_hours: [...hours.cheapest_hours, ...kept]}, spot};
+  ctx.waitUntil(cache.put(key, new Response(JSON.stringify(data), {headers: {"Cache-Control": "public, max-age=86400"}})).catch(() => {}));
+  return data;
+}
+
+async function dutchHome(url, env, render, ctx) {
+  const asset = await env.ASSETS.fetch(new Request(url.origin + "/nl/"));
+  if (!asset.ok || !asset.headers.get("Content-Type")?.includes("text/html")) return asset;
+  const template = await asset.text();
+  const data = await dutchPrices(url.origin, render, ctx).catch(() => null);
+  const now = Date.now(), rows = dutchHours(data, now);
+  const seconds = rows.length > 1 ? Math.max(1, Math.min(300, Math.floor((HOUR_MS - now % HOUR_MS) / 1000))) : 30;
+  const html = template.replace(DUTCH_NOW_SLOT, () => dutchNow(rows, now)).replace(DUTCH_HOURS_SLOT, () => dutchTable(rows));
+  return new Response(html, {headers: {"Content-Type": "text/html; charset=utf-8", "Cache-Control": `public, max-age=${seconds}`, "X-Content-Type-Options": "nosniff"}});
+}
+
 async function swedishConsumerContracts(request, url, env, render, ctx) {
   const asset = await env.ASSETS.fetch(new Request(url.origin + SWEDISH_CONSUMER_PATH));
   if (!asset.ok || !asset.headers.get("Content-Type")?.includes("text/html")) return asset;
@@ -2552,6 +2637,8 @@ export default {
     if ((request.method === "GET" || request.method === "HEAD") && (path === "/sv/elavtal" || path === SWEDISH_CONSUMER_PATH)) return swedishConsumerContracts(request,url,env,RENDER,ctx);
     if (path === "/sv") return Response.redirect(url.origin+"/sv/"+url.search,301);
     if (request.method === "GET" && path === "/sv/") return swedishHome(url,env,RENDER,ctx);
+    if (path === "/nl") return Response.redirect(url.origin+"/nl/"+url.search,301);
+    if (request.method === "GET" && path === "/nl/") return dutchHome(url,env,RENDER,ctx);
     if (path.startsWith("/data/")) return dataRoute(request,url,RENDER,ctx);
     // Public rolling 24h request counter. Cloudflare credentials stay server-side.
     if (path === "/usage") {
