@@ -47,7 +47,6 @@ Elecz compares fixed-price and spot-price household electricity contracts using 
 - [Finnish browser comparison](https://elecz.com/fi/sahkosopimukset/)
 - [Fortumin sähkösopimukset](https://elecz.com/fi/sahkoyhtiot/fortum/)
 - [Oomin sähkösopimukset](https://elecz.com/fi/sahkoyhtiot/oomi/)
-- [Helenin sähkösopimukset](https://elecz.com/fi/sahkoyhtiot/helen/)
 - [Aalto Energian sähkösopimukset](https://elecz.com/fi/sahkoyhtiot/aalto-energia/)
 - [Vihreän Älyenergian sähkösopimukset](https://elecz.com/fi/sahkoyhtiot/vihrea-alyenergia/)
 - [Finnish comparison methodology](https://elecz.com/fi/vertailuperiaatteet/)

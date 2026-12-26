@@ -2099,7 +2099,6 @@ async function euRoute(request,url,env,ctx,render) {
 const FI_SELLERS = {
   "aalto-energia": { name: "Aalto Energia", genitive: "Aalto Energian", lead: "spot" },
   oomi: { name: "Oomi", genitive: "Oomin", lead: "fixed_24" },
-  helen: { name: "Helen", genitive: "Helenin", lead: "fixed_24" },
   fortum: { name: "Fortum", genitive: "Fortumin", lead: "fixed_24" },
   "vihrea-alyenergia": { name: "Vihreä Älyenergia", genitive: "Vihreän Älyenergian", lead: "spot" },
 };

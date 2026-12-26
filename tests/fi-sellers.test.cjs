@@ -175,7 +175,7 @@ for (const slug of slugs) {
 
 test("discovery links and unchanged Finnish comparison outside a single block", () => {
   const html = read("fi/sahkosopimukset/index.html");
-  for (const slug of [...slugs, "helen", "oomi", "aalto-energia"]) {
+  for (const slug of [...slugs, "oomi", "aalto-energia"]) {
     for (const path of ["llms.txt", "sitemap.xml"]) assert(read(path).includes(root + slug + "/"));
     assert(html.includes("/fi/sahkoyhtiot/" + slug + "/"));
   }
@@ -191,7 +191,7 @@ const originalPages = {
   fortum: "93882e6ee0992c2ccbe7eb8e698ae6b07879573df7bcce873b56f1d32b1b3db3",
   "vihrea-alyenergia": "dbd6e62706cc5caa1358369a744f0f68303ea80b72a31e002f541cf36388addf",
 };
-const allSlugs = [...slugs, "oomi", "helen", "aalto-energia"];
+const allSlugs = [...slugs, "oomi", "aalto-energia"];
 for (const slug of allSlugs) {
   test(slug + " footer and response compatibility", async t => {
     const { get, data, store } = await setup(t, slug);
@@ -209,7 +209,7 @@ for (const slug of allSlugs) {
 }
 
 // Synthetic products and prices for UI tests only.
-for (const [slug, owner, rival] of [["oomi","Oomi","Helen"],["helen","Helen","Oomi"]]) {
+for (const [slug, owner, rival] of [["oomi","Oomi","Helen"]]) {
   test(slug + " fixed lead, named rival and restricted obligation products", async t => {
     const { render, lead } = await setup(t, slug);
     const html = await render();
@@ -222,25 +222,11 @@ for (const [slug, owner, rival] of [["oomi","Oomi","Helen"],["helen","Helen","Oo
     assert(html.includes("toimitusvelvollisuuteen kuuluvia sopimuksia"));
     assert(html.includes("sijalla " + lead.seller.rank + "/2"));
     delete lead.rival;
-    assert.equal((await render()).includes(" vai Oomi?"), slug === "helen");
+    assert.equal((await render()).includes(" vai Oomi?"), false);
     lead.rival = { ...lead.seller, name: rival };
     assert(!(await render()).includes(" vai " + rival + "?"));
   });
 }
-
-test("package prices and unresolved hybrid rates", async t => {
-  const {render} = await setup(t, "helen");
-  const rows = (await render()).match(/<tr>.*?<\/tr>/gs);
-  for (const [i,size] of ["XS","S","M","L"].entries()) {
-    const row = rows.find(r => r.includes("Helpposähkö "+size+"<"));
-    assert(row.includes("Kuukausihinta sisältää sähkön pakettiin kuuluvaan määrään asti."));
-    assert(row.includes((i+1)+" 000 kWh/v") && row.includes((10+5*i)+",00 €/kk"));
-    assert(!row.includes("snt/kWh"));
-  }
-  const hybrid = rows.find(r => r.includes("Testihybridi"));
-  assert(hybrid.includes("Katso energiahinta myyjän sivulta.") && hybrid.includes("3,00 €/kk"));
-  assert(!hybrid.includes("snt/kWh"));
-});
 
 test("Aalto leads on spot without an empty fixed comparison", async t => {
   const {render} = await setup(t, "aalto-energia");
