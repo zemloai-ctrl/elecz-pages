@@ -67,6 +67,18 @@ Elecz compares eligible household fixed-price and PUN-indexed electricity offers
 - [Italy comparison methodology](https://elecz.com/how-we-compare/#italy)
 - [Official offer data from Portale Offerte](https://www.ilportaleofferte.it/portaleOfferte/it/open-data.page)
 
+## Netherlands energy contract comparison page
+
+Consumer page in Dutch. It embeds a third-party comparison tool by Daisycon where a person enters a postcode, house number and consumption. Elecz does not provide Dutch contract offers through MCP or REST. For the Netherlands, Elecz provides the current day-ahead price and cheapest hours (zone NL).
+
+- [Energie vergelijken 2027](https://elecz.com/nl/energie-vergelijken/): fixed, variable and dynamic contracts, the end of net metering on 1 January 2027, 2027 energy tax and switching rules.
+
+## Belgium energy contract comparison page
+
+Consumer page in Dutch for Belgium. It embeds a third-party comparison tool by Daisycon where a person enters a postcode and consumption. Elecz does not provide Belgian contract offers through MCP or REST. For Belgium, Elecz provides the current day-ahead price and cheapest hours (zone BE).
+
+- [Energie vergelijken in België](https://elecz.com/be/nl/energie-vergelijken/): fixed, variable and dynamic contracts, free switching and notice periods, solar injection rules by region and the 2027 excise duty.
+
 ## REST endpoints
 
 - `GET /signal/spot?zone=FI` — current spot price
