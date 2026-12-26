@@ -1,0 +1,7 @@
+/* Shared by the Daisycon energy comparison pages (NL and BE). */
+.widget { min-height: 620px; margin: 0 0 18px; }
+.sponsor-key { display: inline-block; width: 16px; height: 12px; background: #fff6e0; border: 2px dashed #b26a00; vertical-align: -1px; margin-right: 4px; }
+/* Appearance only: set the sponsored card apart from the price ranking. */
+.widget .wle-card.is-featured { background: #fff6e0 !important; border: 2px dashed #b26a00 !important; box-shadow: none !important; }
+.widget .wle-card__flag.is-featured { background: #b26a00 !important; color: #fff !important; }
+.widget .wle-card-shell:has(.wle-card.is-featured) { padding-bottom: 26px !important; margin-bottom: 26px !important; border-bottom: 2px solid #d0d0c8 !important; }
