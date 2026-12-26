@@ -45,6 +45,7 @@ Elecz compares fixed-price and spot-price household electricity contracts using 
 
 - [Elecz Finland](https://elecz.com/fi/) — compare electricity contracts in ChatGPT.
 - [Finnish browser comparison](https://elecz.com/fi/sahkosopimukset/)
+- [Sähkösopimus muuttajalle](https://elecz.com/fi/muuttajalle/): current Finnish offers for people moving home, checklist and urgent connection guidance.
 - [Fortumin sähkösopimukset](https://elecz.com/fi/sahkoyhtiot/fortum/)
 - [Oomin sähkösopimukset](https://elecz.com/fi/sahkoyhtiot/oomi/)
 - [Aalto Energian sähkösopimukset](https://elecz.com/fi/sahkoyhtiot/aalto-energia/)
