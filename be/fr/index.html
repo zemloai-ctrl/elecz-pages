@@ -19,6 +19,7 @@
 <link rel="alternate" hreflang="fr-BE" href="https://elecz.com/be/fr/">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/assets/fonts/83ecff577c02.css">
+<link rel="stylesheet" href="/assets/energy-widget.css">
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -200,6 +201,7 @@ a { color: #8a5600; } .live-price { font-size: 1.25rem; }
 .cta { background: var(--bg3); border: 2px solid var(--accent); border-radius: 8px; padding: 22px; max-width: 760px; }
 .btn { display: inline-block; background: var(--accent); color: #1a1a1a; font-weight: 700; text-decoration: none; border-radius: 6px; padding: 12px 20px; }
 @media (max-width: 700px) { .price-hours td, .price-hours th { padding: 8px; font-size: .85rem; } }
+main { max-width: 1108px; } .now { max-width: 860px; } #comparer { scroll-margin-top: 70px; }
 </style>
 </head>
 <body>
@@ -210,7 +212,7 @@ a { color: #8a5600; } .live-price { font-size: 1.25rem; }
 <h1>Prix de l’électricité en Belgique <br><span class="hl">aujourd’hui, heure par heure</span></h1>
 <!-- PRICE_NOW -->
 <ul class="toc" aria-label="Sur cette page">
-<li><a class="main" href="#heures">Prix par heure</a></li><li><a href="#facture">Prix réel du kWh</a></li><li><a href="#changer">Payer moins cher</a></li><li><a href="#faq">Questions fréquentes</a></li>
+<li><a class="main" href="#comparer">Comparer les contrats</a></li><li><a href="#heures">Prix par heure</a></li><li><a href="#facture">Prix réel du kWh</a></li><li><a href="#faq">Questions fréquentes</a></li>
 </ul>
 </header>
 
@@ -236,10 +238,27 @@ a { color: #8a5600; } .live-price { font-size: 1.25rem; }
 <p class="src">Accise pour un ménage ordinaire, hors tarif social. Source : <a href="https://etaamb.openjustice.be/nl/wet-van-25-oktober-2026_n2026007970.html">loi du 25 octobre 2026 sur la norme énergétique (en néerlandais)</a>.</p>
 </section>
 
-<section class="section" id="changer" aria-labelledby="h-switch">
-<h2 id="h-switch">Comment payer moins cher ?</h2>
-<p>Comparez votre contrat au moins une fois par an. Le changement est gratuit et l’électricité n’est pas coupée. Les comparateurs officiels sont <strong>CompaCWaPE</strong> en Wallonie, <strong>BruSim</strong> à Bruxelles et le <strong>V-test</strong> en Flandre.</p>
-<p>Elecz propose aussi un <a href="/be/nl/energie-vergelijken/">comparateur pour la Belgique, disponible en néerlandais</a>. Elecz peut recevoir une commission si vous y concluez un contrat.</p>
+<section class="section" id="comparer" aria-labelledby="h-compare">
+<h2 id="h-compare">Comparer les contrats d’énergie en Belgique</h2>
+<p class="notice"><strong>Ce comparateur fonctionne uniquement en néerlandais.</strong> Il couvre aussi la Wallonie et Bruxelles : indiquez votre code postal. Le petit lexique ci-dessous vous aide.</p>
+<div class="table-wrap"><table>
+<caption>Lexique du comparateur</caption>
+<thead><tr><th scope="col">Néerlandais</th><th scope="col">Français</th></tr></thead>
+<tbody>
+<tr><th scope="row" lang="nl">Postcode · Jaarverbruik</th><td>Code postal · Consommation annuelle</td></tr>
+<tr><th scope="row" lang="nl">Stroom · Gas</th><td>Électricité · Gaz</td></tr>
+<tr><th scope="row" lang="nl">Vast · Variabel · Dynamisch</th><td>Fixe · Variable · Dynamique</td></tr>
+<tr><th scope="row" lang="nl">Prijsopbouw · Korting</th><td>Composition du prix · Réduction</td></tr>
+<tr><th scope="row" lang="nl">Personaliseer · Aanvragen</th><td>Personnaliser · Demander le contrat</td></tr>
+</tbody></table></div>
+<p class="ad-note"><strong>Publicité :</strong> Elecz peut recevoir une commission si vous concluez un contrat via ce comparateur. Il est fourni par Daisycon et ne montre pas tous les fournisseurs. Les contrats sont classés par défaut du prix total le plus bas au plus élevé.</p>
+<div class="widget" lang="nl">
+<script src="https://daisycon.tools/energy-be/app.js" async></script>
+<div class="dc-tool dc-energy-tool" data-config='{"mediaId":433579,"locale":"nl-BE"}'></div>
+<noscript><p class="notice" lang="fr">Activez JavaScript pour utiliser le comparateur.</p></noscript>
+</div>
+<p class="ad-note">Vous concluez le contrat avec le fournisseur, pas avec Elecz. Vérifiez chez lui le prix final et les conditions. Si vous cliquez sur une offre, Daisycon peut enregistrer que vous venez d’Elecz. Plus d’informations dans notre <a href="/privacy/">politique de confidentialité (en anglais)</a>. Une question ou une erreur ? Écrivez à <a href="mailto:partners@elecz.com">partners@elecz.com</a>.</p>
+<p>Pour voir toute l’offre en français, consultez aussi les comparateurs officiels : <strong>CompaCWaPE</strong> en Wallonie et <strong>BruSim</strong> à Bruxelles. Changer de fournisseur est gratuit et l’électricité n’est pas coupée.</p>
 <p class="src">Source : <a href="https://www.creg.be/nl/consumenten/prijzen-en-tarieven/veranderen-van-energieleverancier">CREG, changer de fournisseur (en néerlandais)</a>.</p>
 </section>
 
