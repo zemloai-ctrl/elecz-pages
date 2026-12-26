@@ -2231,7 +2231,7 @@ function sellerCatalogue(data, link, genitive, stale) {
     if (o.new_customers_only) label += "<br><span>Vain uusille asiakkaille</span>";
     if (o.pricing_model === "hybrid") label += "<br><span>Hybridisopimus. Kulutusvaikutus muuttaa hintaa.</span>";
     if (o.evidence_status === "differs")
-      label += stale ? "<br><span>Hintaa tarkistettiin.</span>" : "<br><span>Hintaa tarkistetaan.</span>";
+      label += stale ? "<br><span>Hinta saattoi poiketa myyjän ilmoittamasta.</span>" : "<br><span>Hinta voi poiketa myyjän ilmoittamasta. Tarkista se ennen tilausta.</span>";
     if (o.consumption_min_kwh) label += `<br><span>Vähintään ${FI_KWH.format(o.consumption_min_kwh)} kWh/v</span>`;
     if (o.consumption_max_kwh) label += `<br><span>Enintään ${FI_KWH.format(o.consumption_max_kwh)} kWh/v</span>`;
     rows.push([label, periods[0] || "—", periods.slice(1).join("<br>") || "—"]);
@@ -2283,6 +2283,8 @@ function sellerContent(data, ref, stale, date) {
     const cost = euro(own.year_1_cost_eur);
     description = `${genitive} ${contract(lead)} ${verb} ${cost} ensimmäisenä vuonna, ${basis}. ${rank === 1 ? `Se ${verb} vertailun halvin` : `Vertailun halvin ${verb} ${euro(primary.cheapest.year_1_cost_eur)}`}.`;
     html += `<p class="lead">${verdict ? name + verdict + " " + market + ", " + basis + ". " : `Laskelman vuosikulutus ${verb} ${FI_KWH.format(primary.annual_consumption_kwh)} kWh. `}${escapeHtml(own.product_name).replace(/!$/, "")} ${stale ? "maksoi" : "maksaa"} ensimmäisenä vuonna ${cost}.`;
+    if (data.offers.find((o) => o.elecz_offer_id === own.elecz_offer_id)?.new_customers_only)
+      html += ` Tarjous ${stale ? "koski" : "koskee"} vain uusia asiakkaita.`;
     if (rank !== 1 && gap > 0)
       html += ` Halvin vastaava sopimus ${stale ? "maksoi" : "maksaa"} ${euro(primary.cheapest.year_1_cost_eur)}, eli ${euro(gap)} vähemmän.`;
     const other = group(models[1]);
@@ -2376,7 +2378,7 @@ function sellerContent(data, ref, stale, date) {
     html +=
       `<section><h2>${stale ? "Mitä tarjouksen jälkeen tapahtui?" : "Mitä tapahtuu tarjouksen jälkeen?"}</h2>` +
       sellerTable("Pörssisähkö · 5 500 kWh/v", ["Sopimus", "Vuosi 1", "Vuosi 2", "Yhteensä"], rows) +
-      `<p>${escapeHtml(o.product_name).replace(/!$/, "")} ${stale ? "maksoi" : "maksaa"} laskelmassa toisena vuonna ${change ? euro(Math.abs(change)) + (change > 0 ? " enemmän" : " vähemmän") : "saman verran"} kuin ensimmäisenä.${both(two) ? ` Kahden vuoden aikana halvin ${verb} ${sellerCompany(two)}, yhteensä ${euro(two.year_1_cost_eur + two.year_2_cost_eur)}.` : ""}</p></section>`;
+      `<p>${escapeHtml(o.product_name).replace(/!$/, "")} ${stale ? "maksoi" : "maksaa"} laskelmassa toisena vuonna ${change ? euro(Math.abs(change)) + (change > 0 ? " enemmän" : " vähemmän") : "saman verran"} kuin ensimmäisenä.${both(two) ? ` Kahden vuoden aikana halvin ${verb} ${sellerCompany(two)}, yhteensä ${euro(two.year_1_cost_eur + two.year_2_cost_eur)}.` : ""}</p><p class="notice">Jos myyjä ei ole ilmoittanut hinnanmuutosta, toinen vuosi on laskettu nykyisellä hinnalla. Toistaiseksi voimassa olevan sopimuksen hinta voi muuttua. Yhteissumma on laskettu ennen pyöristystä, joten se voi poiketa eurolla.</p></section>`;
   }
   html += catalogue;
   let rivalName;

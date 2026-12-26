@@ -186,10 +186,10 @@ test("discovery links and unchanged Finnish comparison outside a single block", 
   );
 });
 
-// Pinned main 425a115 with the footer removed. Both fixtures use legacy oomi.
+// Pinned pages with the footer removed, including the reviewed notes on year two and terms. Both fixtures use legacy oomi.
 const originalPages = {
-  fortum: "93882e6ee0992c2ccbe7eb8e698ae6b07879573df7bcce873b56f1d32b1b3db3",
-  "vihrea-alyenergia": "dbd6e62706cc5caa1358369a744f0f68303ea80b72a31e002f541cf36388addf",
+  fortum: "385c51faf1d1d587d7af97e1e7b31ba0c3f289a7c4a34de7ecfa37d464f5c96b",
+  "vihrea-alyenergia": "b1fcf69f6d5412f36b02cb23a77d1a1e8bdeb1a0f748bc572c30db22f7872939",
 };
 const allSlugs = [...slugs, "oomi", "aalto-energia"];
 for (const slug of allSlugs) {
@@ -234,7 +234,7 @@ test("Aalto leads on spot without an empty fixed comparison", async t => {
   assert(html.includes("Aalto Energia on nyt halvin pörssisähkössä"));
   assert(html.includes("Aalto Energian sähkösopimukset"));
   assert(html.includes("Luotsi pörssisähkö maksaa ensimmäisenä vuonna 421 €"));
-  assert(!/kiinteä|kiinteissä|24 kk|undefined|NaN/i.test(html));
+  assert(!/kiinteä|kiinteissä|24 kk|undefined|\bNaN\b/i.test(html));
   assert(html.includes("Aalto Energia vai Oomi?") && html.includes("Oomi Aktiivinen"));
   const actions = html.match(/<div class="actions">(.*?)<\/div>/)[1];
   assert(actions.startsWith('<a href="#tarjoukset">Katso Aalto Energian tarjoukset</a>'));
